@@ -33,7 +33,7 @@
 
 ```bash
 # 1. Compile the source code into an 'out' directory
-javac -d out src/main/java/timetable/*.java
+javac -encoding UTF-8 -d out src/main/java/timetable/*.java
 
 # 2. Run the application
 java -cp out timetable.Main

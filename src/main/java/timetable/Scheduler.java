@@ -25,15 +25,21 @@ final class Scheduler {
         List<Room> suitable=store.rooms.values().stream().filter(r->r.isSuitableFor(s)).sorted(Comparator.comparingInt(r->r.capacity)).toList();
         SpecialRequest roomReq=checker.roomRequest(s);
         if(roomReq!=null&&roomReq.mandatory()) suitable=suitable.stream().filter(r->r.id.equalsIgnoreCase(roomReq.value)).toList();
-        if(suitable.isEmpty()) { fail(s,ProblemType.NO_ROOM,"HC-05/HC-06: no room of required type and capacity (or mandatory room "+(roomReq==null?"":roomReq.value)+")"); return; }
+        if(suitable.isEmpty()) {
+            String need=s.requiredRoomType.name().toLowerCase(Locale.ROOT)+" with capacity >= "+s.course.students;
+            if(roomReq!=null&&roomReq.mandatory()) fail(s,ProblemType.NO_ROOM,"MR-01/HC-05/HC-06: mandatory room "+roomReq.value+" is not a "+need);
+            else fail(s,ProblemType.NO_ROOM,(store.rooms.values().stream().anyMatch(r->r.type==s.requiredRoomType)?"HC-05":"HC-06")+": no "+need);
+            return;
+        }
         List<TimeSlot> slots=candidates(s,fixedOnly);
-        Map<String,Integer> rejected=new LinkedHashMap<>(); boolean slotPassed=false, roomBlocked=false;
+        Map<String,Integer> rejected=new LinkedHashMap<>(); boolean slotPassed=false, roomBlocked=false; int attempts=0;
+        Map<String,String> example=new HashMap<>(); // first message seen for each violated constraint code
         for(TimeSlot slot:slots) {
             List<Violation> slotViolations=new ArrayList<>();
             add(slotViolations,checker.checkWorkingHours(slot)); add(slotViolations,checker.checkFixedTime(s,slot));
             add(slotViolations,checker.checkInstructorAvailability(s,slot)); add(slotViolations,checker.checkInstructorConflict(s,slot,null));
             add(slotViolations,checker.checkYearGroupConflict(s,slot,null));
-            if(!slotViolations.isEmpty()) { slotViolations.forEach(v->rejected.merge(v.code,1,Integer::sum)); continue; }
+            if(!slotViolations.isEmpty()) { attempts++; slotViolations.forEach(v->{ rejected.merge(v.code,1,Integer::sum); example.putIfAbsent(v.code,v.message); }); continue; }
             slotPassed=true;
             List<Room> ordered=new ArrayList<>(suitable);
             if(roomReq!=null&&!roomReq.mandatory()) ordered.sort(Comparator.comparing((Room r)->!r.id.equalsIgnoreCase(roomReq.value)).thenComparingInt(r->r.capacity));
@@ -43,17 +49,23 @@ final class Scheduler {
                 if(roomReq!=null&&roomReq.mandatory()&&!roomReq.value.equalsIgnoreCase(room.id)) add(roomViolations,new Violation("MR-01","Mandatory room is "+roomReq.value));
                 if(roomViolations.isEmpty()) {
                     Assignment a=new Assignment(s,slot,room); timetable.add(a);
-                    List<String> soft=checker.checkSoft(s,slot); report.warnings.addAll(soft);
-                    report.log.add((soft.isEmpty()?"[OK] ":"[WARN] ")+s.id()+" → "+slot+" · "+room.id+(soft.isEmpty()?"":" · "+String.join("; ",soft)));
+                    List<String> soft=checker.checkSoft(s,slot); soft.forEach(w->report.warnings.add(s.id()+" · "+w));
+                    String note=fixedOnly?" (fixed by request)":roomReq!=null?" (special request: room "+roomReq.value+")":"";
+                    if(attempts>0) note+=" (after "+attempts+" rejected attempt"+(attempts==1?"":"s")+")";
+                    report.log.add((soft.isEmpty()?"[OK] ":"[WARN] ")+s.id()+" → "+slot+" · "+room.id+note+(soft.isEmpty()?"":" · "+String.join("; ",soft)));
                     return;
                 }
-                roomBlocked=true; roomViolations.forEach(v->rejected.merge(v.code,1,Integer::sum));
+                attempts++; roomBlocked=true; roomViolations.forEach(v->rejected.merge(v.code,1,Integer::sum));
             }
             if(fixedOnly) break;
         }
-        if(slotPassed&&roomBlocked) fail(s,ProblemType.NO_ROOM,"HC-02/HC-09: all suitable rooms are occupied or unavailable");
+        if(slotPassed&&roomBlocked&&roomReq!=null&&roomReq.mandatory()) fail(s,ProblemType.NO_ROOM,"MR-01: requested room "+roomReq.value+" is busy or unavailable in every valid time slot");
+        else if(slotPassed&&roomBlocked) fail(s,ProblemType.NO_ROOM,"HC-02/HC-09: all suitable rooms are occupied or unavailable"+(fixedOnly?" at the mandatory fixed time":""));
         else { String code=rejected.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("HC-08");
-            String reason=code+": no valid time slot found"+(fixedOnly?" for mandatory fixed time":""); fail(s,ProblemType.CONSTRAINT,reason); }
+            String detail=example.getOrDefault(code,"");
+            String reason=fixedOnly ? code+": mandatory fixed time "+(slots.isEmpty()?"is invalid":slots.get(0))+(detail.isEmpty()?"":" — "+detail)
+                                    : code+": no valid time slot found"+(detail.isEmpty()?"":" (e.g. "+detail+")");
+            fail(s,ProblemType.CONSTRAINT,reason); }
     }
     private void add(List<Violation> v,Violation x) { if(x!=null) v.add(x); }
     private List<TimeSlot> candidates(Session s,boolean fixedOnly) {
@@ -68,10 +80,12 @@ final class Scheduler {
         clean.addAll(soft); return clean;
     }
     private void fail(Session s,ProblemType type,String reason) { report.addProblem(new SchedulingProblem(s,type,reason)); report.log.add("[FAIL] "+s.id()+" · "+type+" · "+reason); }
+    /** Suggests a time for a classroom request: instructor available and free (HC-07, HC-01), year group free (HC-03), fixed time respected (HC-08). */
     TimeSlot suggestSlot(Session s) {
         for(DayOfWeek d:List.of(DayOfWeek.MONDAY,DayOfWeek.TUESDAY,DayOfWeek.WEDNESDAY,DayOfWeek.THURSDAY,DayOfWeek.FRIDAY)) for(int h=9;h+s.duration<=17;h++) {
-            TimeSlot t=new TimeSlot(d,h,s.duration); Instructor in=store.instructors.get(s.course.instructorId);
-            if(!in.isUnavailable(t) && timetable.byYear(s.course.year).stream().noneMatch(a->a.slot.overlaps(t))) return t;
+            TimeSlot t=new TimeSlot(d,h,s.duration);
+            if(checker.checkInstructorAvailability(s,t)==null && checker.checkInstructorConflict(s,t,null)==null
+                    && checker.checkYearGroupConflict(s,t,null)==null && checker.checkFixedTime(s,t)==null) return t;
         } return null;
     }
     SchedulingReport report() { return report; }
