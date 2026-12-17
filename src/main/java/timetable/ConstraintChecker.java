@@ -36,27 +36,38 @@ final class ConstraintChecker {
     private Violation checkMandatoryRoom(Session s,Room r) {
         SpecialRequest req=roomRequest(s); if(req!=null&&req.mandatory()&&!req.value.equalsIgnoreCase(r.id)) return new Violation("MR-01","Mandatory room is "+req.value); return null;
     }
-    List<String> checkSoft(Session s,TimeSlot slot) {
+    List<String> checkSoft(Session s,TimeSlot slot) { return checkSoft(s,slot,null); }
+    /** @param ignored assignment being moved (manual edit); it is not counted when looking for gaps. */
+    List<String> checkSoft(Session s,TimeSlot slot,Assignment ignored) {
         List<String> w=new ArrayList<>();
-        boolean labMayPrecede=store.requestsFor(s.course.code,RequestType.LAB_BEFORE_THEORY).stream().anyMatch(x->x.priority==Priority.PREFERRED);
-        if(s.type==SessionType.LABORATORY&&!labMayPrecede) {
-            Assignment theory=timetable.find(s.course.code+"-T");
-            if(theory!=null && (slot.day().getValue()<theory.slot.day().getValue() || (slot.day()==theory.slot.day()&&slot.startHour()<theory.slot.startHour()))) w.add("SC-01: Laboratory is before theory");
+        // SC-01: any LAB_BEFORE_THEORY request (mandatory or preferred) allows the laboratory to precede the theory block.
+        boolean labMayPrecede=!store.requestsFor(s.course.code,RequestType.LAB_BEFORE_THEORY).isEmpty();
+        if(!labMayPrecede) {
+            if(s.type==SessionType.LABORATORY) {
+                Assignment theory=timetable.find(s.course.code+"-T");
+                if(theory!=null && startsBefore(slot,theory.slot)) w.add("SC-01: Laboratory is before theory");
+            } else {
+                Assignment lab=timetable.find(s.course.code+"-L");
+                if(lab!=null && startsBefore(lab.slot,slot)) w.add("SC-01: Theory would be after its laboratory");
+            }
         }
         Instructor instructor=store.instructors.get(s.course.instructorId);
         if(instructor!=null&&!instructor.prefers(slot)) w.add("SC-02: Slot is outside instructor preferred times");
         if(instructor!=null&&instructor.prefersUnavailable(slot)) w.add("SC-02: Slot overlaps a preferred instructor-unavailability period");
         SpecialRequest preferredFixed=fixedRequest(s);
         if(preferredFixed!=null&&!preferredFixed.mandatory()) {
-            try { if(!TimeSlot.parse(preferredFixed.value).equalsSlot(slot)) w.add("SC-02: Preferred session time was not used"); } catch(Exception ignored) {}
+            try { if(!TimeSlot.parse(preferredFixed.value).equalsSlot(slot)) w.add("SC-02: Preferred session time was not used"); } catch(Exception invalidTime) { /* reported while loading */ }
         }
         boolean gap=false;
-        for(Assignment a:timetable.byYear(s.course.year)) if(a.slot.day()==slot.day() && !a.slot.overlaps(slot)) {
+        for(Assignment a:timetable.byYear(s.course.year)) if(a!=ignored && a.session!=s && a.slot.day()==slot.day() && !a.slot.overlaps(slot)) {
             if(slot.endHour()<a.slot.startHour() && a.slot.startHour()-slot.endHour()>0) gap=true;
             if(a.slot.endHour()<slot.startHour() && slot.startHour()-a.slot.endHour()>0) gap=true;
         }
         if(gap) w.add("SC-03: Slot creates a gap in year group "+s.course.year+" timetable");
         return w;
+    }
+    private static boolean startsBefore(TimeSlot a,TimeSlot b) {
+        return a.day().getValue()<b.day().getValue() || (a.day()==b.day()&&a.startHour()<b.startHour());
     }
     SpecialRequest fixedRequest(Session s) {
         SpecialRequest r=store.requestFor(s.id(),RequestType.FIXED_TIME); if(r==null) r=store.requestFor(s.course.code,RequestType.FIXED_TIME); return r;
