@@ -1,0 +1,60 @@
+﻿=== CoreTest — headless acceptance tests (project root: .)
+PASS C01 | Input files are loaded and counted | FR-01, FR-03, FR-04, FR-05, FR-09
+      -> courses=6 instructors=6 rooms=6 requests=5 warnings=0
+PASS C02 | Every session of the sample data is scheduled | FR-14, FR-18, FR-21, FR-26 / Scenario 1
+      -> 11 scheduled, 0 unscheduled
+PASS C03 | Fixed-time sessions are processed first and placed at their fixed time | FR-19, FR-32, HC-08 / Scenario 7
+      -> [OK] SENG301-T → WED 13:00-16:00 · A201 (fixed by request)
+PASS C04 | No scheduled assignment violates a hard constraint (project checker) | NFR-05, FR-22, HC-01..HC-09
+      -> 0 violations in 11 assignments
+PASS C05 | No hard-constraint violation found by independent checks | HC-01, HC-02, HC-03, HC-04, HC-05, HC-06, HC-07, HC-09 / Scenario 14
+      -> instructor, room and year-group overlaps, working hours, capacity, room type, availability: all OK
+PASS C06 | Special requests are respected (mandatory room, preferred time) | FR-31, FR-33, MR-01, SC-02
+      -> SENG201-L room=B202, SENG202-T slot=TUE 09:00-12:00
+PASS C07 | Laboratory blocks are placed after their theory blocks | SC-01, FR-25 / Scenario 8
+      -> all labs after theory
+PASS C08 | Generation is deterministic for the same input | FR-30
+      -> two runs produced identical timetables
+PASS C09 | Alternative time slots / rooms are tried after a conflict | FR-23 / Scenario 9
+      -> [OK] SENG102-L → TUE 13:00-15:00 · B201 (after 3 rejected attempts)
+PASS C10 | Manual change: instructor conflict rejected | FR-45, FR-46, NFR-06, HC-01 / Scenario 2
+      -> SENG201-T -> WED 13:00 A101: [HC-01: Instructor is already teaching SENG301-T at this time]; kept at MON 09:00-12:00 A101
+PASS C11 | Manual change: room conflict rejected | FR-45, FR-46, NFR-06, HC-02 / Scenario 3
+      -> SENG202-T -> WED 9:00 A101: [HC-02: Room A101 is already occupied]; kept at TUE 09:00-12:00 A102
+PASS C12 | Manual change: year-group conflict rejected | FR-45, FR-46, NFR-06, HC-03 / Scenario 4
+      -> SENG202-T -> MON 11:00 A102: [HC-03: Year group 2 already has SENG201-T]; kept at TUE 09:00-12:00 A102
+PASS C13 | Manual change: room capacity rejected | FR-45, HC-05 / Scenario 5
+      -> SENG101-T -> THU 13:00 A201: [HC-05: Room A201 capacity 45 is below 65]; kept at WED 09:00-12:00 A101
+PASS C14 | Manual change: room type rejected | FR-45, HC-06
+      -> SENG201-L -> THU 9:00 A101: [HC-06: Session requires LABORATORY, room A101 is CLASSROOM, MR-01: Mandatory room is B202]; kept at MON 12:00-14:00 B202
+PASS C15 | Manual change: instructor unavailability rejected | FR-45, HC-07 / Scenario 6
+      -> SENG201-T -> FRI 9:00 A101: [HC-07: Instructor Dr. Mehmet Kaya is unavailable at FRI 09:00-12:00]; kept at MON 09:00-12:00 A101
+PASS C16 | Manual change: mandatory fixed time enforced | FR-45, HC-08 / Scenario 7
+      -> SENG301-T -> THU 9:00 A201: [HC-08: Mandatory fixed time is WED 13:00-16:00]; kept at WED 13:00-16:00 A201
+PASS C17 | Manual change: working hours enforced | FR-45, HC-04
+      -> SENG202-L -> THU 16:00 B203: [HC-04: Session must be Monday-Friday, 09:00-17:00]; kept at TUE 12:00-14:00 B203
+PASS C18 | Manual change: room unavailability rejected | FR-45, HC-09
+      -> SENG302-L -> FRI 9:00 B202: [HC-09: Room B202 is unavailable at FRI 09:00-11:00]; kept at THU 13:00-15:00 B202
+PASS C19 | Soft-constraint violation is accepted only with a warning | FR-47, SC-01
+      -> hard=[] soft=[SC-01: Laboratory is before theory]
+PASS C20 | Declining a soft warning keeps the current assignment | FR-47, NFR-06
+      -> SENG202-L still TUE 12:00-14:00 (soft=[SC-01: Laboratory is before theory])
+PASS C21 | Valid manual change is applied | FR-44 / Scenario 13
+      -> SENG202-L -> THU 09:00-11:00 B203
+PASS C22 | Assignment can be removed and an unscheduled session assigned manually | FR-48, FR-49 / Scenario 13
+      -> removed as REMOVED, re-assigned to TUE 15:00-17:00
+PASS C23 | Timetable is exported to TXT (weekly grid per year) and CSV | FR-58, FR-59
+      -> timetable.txt 8216 chars, timetable.csv 12 lines
+PASS C24 | Insufficient capacity leaves the session unscheduled as NO_ROOM | HC-05, FR-27, FR-38, FR-39 / Scenarios 5, 10
+      -> [SENG101-T NO_ROOM HC-05: no classroom with capacity >= 90, SENG101-L NO_ROOM HC-05: no laboratory with capacity >= 90]
+PASS C25 | Classroom request email is generated and saved | FR-50, FR-51, FR-52, FR-53, FR-54 / Scenario 11
+      -> suggested MON 09:00-12:00, saved build\test-output\core\classroom_request_SENG101.txt
+PASS C26 | Suggested time keeps instructor and year group free | FR-52, HC-01, HC-03, HC-07
+      -> suggestion MON 09:00-12:00
+PASS C27 | Mandatory request conflicting with a hard constraint is reported, not forced | FR-36, HC-07, HC-08 / Scenario 7
+      -> SENG301-T CONSTRAINT — HC-07: mandatory fixed time FRI 13:00-16:00 — Instructor Dr. Mehmet Kaya is unavailable at FRI 13:00-16:00
+PASS C28 | Invalid records are skipped with file name, line number and reason | FR-02, FR-07, FR-08, FR-11, NFR-01 / Scenario 12
+      -> [courses.csv, line 5: invalid value "three" for theory hours -> record skipped, instructors.txt: course SENG202 listed for I04 was not found in courses.csv -> courses.csv takes precedence, constraints.txt, line 6: course "SENG202" not found -> request ignored, constraints.txt, line 7: course "SENG999" not found -> request ignored]
+PASS C29 | A missing input file is reported and generation does not run | FR-06, FR-18, NFR-01 / Scenario 12
+      -> [File .\tests\data\scenarios\missing-rooms-file\rooms.csv not found]
+=== CoreTest result: 29 passed, 0 failed

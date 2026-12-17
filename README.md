@@ -134,6 +134,7 @@ All generated files are safely stored in the `output/` directory:
 * 📋 **SRS:** [`docs/requirements/`](docs/requirements/)
 * 📐 **SDD:** [`docs/design/`](docs/design/)
 * ✅ **Test results:** [`docs/testing/Test-Results.pdf`](docs/testing/Test-Results.pdf)
+* ✅ **Automated requirement tests:** [`tests/README.md`](tests/README.md) (51/51 checks passed, mapped to SRS v2 and the assignment's test scenarios)
 
 <div align="center">
   <i>Developed for SENG 271 Software Project Assignment</i>

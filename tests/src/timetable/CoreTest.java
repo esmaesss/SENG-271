@@ -1,0 +1,248 @@
+package timetable;
+
+import java.nio.file.*;
+import java.time.DayOfWeek;
+import java.util.*;
+
+/**
+ * Headless acceptance tests for the scheduling core (no window is opened).
+ *
+ * <p>The tests load the project's sample data and the scenario datasets in
+ * {@code tests/data/scenarios}, run the automatic scheduler, perform manual edits through
+ * {@link TimetableEditor}, and check the results against the SRS and the assignment
+ * description (Section 3 and Section 9 "Suggested Test Scenarios").
+ *
+ * <p>Hard constraints are verified twice: once with the project's own {@link ConstraintChecker}
+ * and once with independent checks written in this file, so that a bug in the checker cannot hide
+ * a violation.
+ *
+ * <p>Usage (from the project root, after compiling src/main/java and tests/src together):
+ * {@code java -cp build/test-classes timetable.CoreTest .}
+ */
+public final class CoreTest {
+    private static int passed = 0, failed = 0;
+    private static Path root;
+
+    public static void main(String[] args) throws Exception {
+        root = Path.of(args.length > 0 ? args[0] : ".").toAbsolutePath().normalize();
+        System.out.println("=== CoreTest — headless acceptance tests (project root: .)");
+
+        // ---------------------------------------------------------------- sample data
+        Run sample = run(root.resolve("data"));
+
+        check("C01", "Input files are loaded and counted", "FR-01, FR-03, FR-04, FR-05, FR-09",
+                sample.summary.courses() == 6 && sample.summary.instructors() == 6 && sample.summary.rooms() == 6
+                        && sample.summary.requests() == 5 && sample.summary.warnings().isEmpty() && sample.summary.errors().isEmpty(),
+                "courses=" + sample.summary.courses() + " instructors=" + sample.summary.instructors() + " rooms=" + sample.summary.rooms()
+                        + " requests=" + sample.summary.requests() + " warnings=" + sample.summary.warnings().size());
+
+        check("C02", "Every session of the sample data is scheduled", "FR-14, FR-18, FR-21, FR-26 / Scenario 1",
+                sample.timetable.all().size() == 11 && sample.report.problems.isEmpty(),
+                sample.timetable.all().size() + " scheduled, " + sample.report.problems.size() + " unscheduled");
+
+        String firstOk = sample.report.log.stream().filter(l -> l.startsWith("[OK]") || l.startsWith("[WARN]")).findFirst().orElse("");
+        check("C03", "Fixed-time sessions are processed first and placed at their fixed time", "FR-19, FR-32, HC-08 / Scenario 7",
+                firstOk.contains("SENG301-T → WED 13:00-16:00") && firstOk.contains("(fixed by request)"), firstOk);
+
+        List<String> ownChecker = new ArrayList<>();
+        ConstraintChecker checker = new ConstraintChecker(sample.store, sample.timetable);
+        for (Assignment a : sample.timetable.all()) {
+            List<Violation> v = checker.checkHard(a.session, a.slot, a.room, a);
+            if (!v.isEmpty()) ownChecker.add(a.session.id() + " " + v);
+        }
+        check("C04", "No scheduled assignment violates a hard constraint (project checker)", "NFR-05, FR-22, HC-01..HC-09",
+                ownChecker.isEmpty(), ownChecker.isEmpty() ? "0 violations in " + sample.timetable.all().size() + " assignments" : ownChecker.toString());
+
+        List<String> independent = independentHardConstraintCheck(sample);
+        check("C05", "No hard-constraint violation found by independent checks", "HC-01, HC-02, HC-03, HC-04, HC-05, HC-06, HC-07, HC-09 / Scenario 14",
+                independent.isEmpty(), independent.isEmpty() ? "instructor, room and year-group overlaps, working hours, capacity, room type, availability: all OK" : independent.toString());
+
+        Assignment lab201 = sample.timetable.find("SENG201-L"), t202 = sample.timetable.find("SENG202-T");
+        check("C06", "Special requests are respected (mandatory room, preferred time)", "FR-31, FR-33, MR-01, SC-02",
+                lab201 != null && lab201.room.id.equals("B202") && t202 != null && t202.slot.toString().equals("TUE 09:00-12:00"),
+                "SENG201-L room=" + (lab201 == null ? "-" : lab201.room.id) + ", SENG202-T slot=" + (t202 == null ? "-" : t202.slot));
+
+        List<String> labBefore = new ArrayList<>();
+        for (Course c : sample.store.courses.values()) {
+            Assignment t = sample.timetable.find(c.code + "-T"), l = sample.timetable.find(c.code + "-L");
+            boolean allowed = !sample.store.requestsFor(c.code, RequestType.LAB_BEFORE_THEORY).isEmpty();
+            if (t != null && l != null && !allowed && startsBefore(l.slot, t.slot)) labBefore.add(c.code);
+        }
+        check("C07", "Laboratory blocks are placed after their theory blocks", "SC-01, FR-25 / Scenario 8",
+                labBefore.isEmpty(), labBefore.isEmpty() ? "all labs after theory" : "lab before theory: " + labBefore);
+
+        Run again = run(root.resolve("data"));
+        check("C08", "Generation is deterministic for the same input", "FR-30",
+                describe(sample.timetable).equals(describe(again.timetable)), "two runs produced identical timetables");
+
+        boolean retried = sample.report.log.stream().anyMatch(l -> l.contains("rejected attempt"));
+        check("C09", "Alternative time slots / rooms are tried after a conflict", "FR-23 / Scenario 9",
+                retried, sample.report.log.stream().filter(l -> l.contains("rejected attempt")).findFirst().orElse("none"));
+
+        // ---------------------------------------------------------------- manual modification
+        TimetableEditor editor = new TimetableEditor(sample.store, sample.timetable);
+        expectRejected("C10", "Manual change: instructor conflict rejected", "FR-45, FR-46, NFR-06, HC-01 / Scenario 2", sample, editor, "SENG201-T", DayOfWeek.WEDNESDAY, 13, "A101", "HC-01");
+        expectRejected("C11", "Manual change: room conflict rejected", "FR-45, FR-46, NFR-06, HC-02 / Scenario 3", sample, editor, "SENG202-T", DayOfWeek.WEDNESDAY, 9, "A101", "HC-02");
+        expectRejected("C12", "Manual change: year-group conflict rejected", "FR-45, FR-46, NFR-06, HC-03 / Scenario 4", sample, editor, "SENG202-T", DayOfWeek.MONDAY, 11, "A102", "HC-03");
+        expectRejected("C13", "Manual change: room capacity rejected", "FR-45, HC-05 / Scenario 5", sample, editor, "SENG101-T", DayOfWeek.THURSDAY, 13, "A201", "HC-05");
+        expectRejected("C14", "Manual change: room type rejected", "FR-45, HC-06", sample, editor, "SENG201-L", DayOfWeek.THURSDAY, 9, "A101", "HC-06");
+        expectRejected("C15", "Manual change: instructor unavailability rejected", "FR-45, HC-07 / Scenario 6", sample, editor, "SENG201-T", DayOfWeek.FRIDAY, 9, "A101", "HC-07");
+        expectRejected("C16", "Manual change: mandatory fixed time enforced", "FR-45, HC-08 / Scenario 7", sample, editor, "SENG301-T", DayOfWeek.THURSDAY, 9, "A201", "HC-08");
+        expectRejected("C17", "Manual change: working hours enforced", "FR-45, HC-04", sample, editor, "SENG202-L", DayOfWeek.THURSDAY, 16, "B203", "HC-04");
+        expectRejected("C18", "Manual change: room unavailability rejected", "FR-45, HC-09", sample, editor, "SENG302-L", DayOfWeek.FRIDAY, 9, "B202", "HC-09");
+
+        Assignment lab202 = sample.timetable.find("SENG202-L");
+        TimetableEditor.Validation soft = editor.validateChange(lab202, new TimeSlot(DayOfWeek.MONDAY, 14, 2), sample.store.rooms.get("B203"));
+        check("C19", "Soft-constraint violation is accepted only with a warning", "FR-47, SC-01",
+                soft.accepted() && soft.soft().stream().anyMatch(w -> w.startsWith("SC-01")) && soft.soft().stream().noneMatch(w -> w.startsWith("SC-03")),
+                "hard=" + soft.hard() + " soft=" + soft.soft());
+        TimetableEditor.Validation declined = editor.applyChange(lab202, new TimeSlot(DayOfWeek.MONDAY, 14, 2), sample.store.rooms.get("B203"), false);
+        check("C20", "Declining a soft warning keeps the current assignment", "FR-47, NFR-06",
+                sample.timetable.find("SENG202-L").slot.toString().equals("TUE 12:00-14:00"), "SENG202-L still " + sample.timetable.find("SENG202-L").slot + " (soft=" + declined.soft() + ")");
+
+        TimetableEditor.Validation ok = editor.applyChange(lab202, new TimeSlot(DayOfWeek.THURSDAY, 9, 2), sample.store.rooms.get("B203"), true);
+        Assignment moved = sample.timetable.find("SENG202-L");
+        check("C21", "Valid manual change is applied", "FR-44 / Scenario 13",
+                ok.accepted() && ok.soft().isEmpty() && moved.slot.toString().equals("THU 09:00-11:00") && moved.room.id.equals("B203"),
+                "SENG202-L -> " + moved.slot + " " + moved.room.id);
+
+        Assignment t302 = sample.timetable.find("SENG302-T");
+        SchedulingProblem removed = editor.removeAssignment(t302, sample.report);
+        boolean listed = sample.timetable.find("SENG302-T") == null && removed.type == ProblemType.REMOVED && sample.report.problems.contains(removed);
+        TimetableEditor.Validation back = editor.assignUnscheduled(removed, new TimeSlot(DayOfWeek.TUESDAY, 15, 2), sample.store.rooms.get("A102"), true, sample.report);
+        check("C22", "Assignment can be removed and an unscheduled session assigned manually", "FR-48, FR-49 / Scenario 13",
+                listed && back.accepted() && sample.timetable.find("SENG302-T") != null && sample.report.problems.isEmpty(),
+                "removed as " + removed.type + ", re-assigned to " + sample.timetable.find("SENG302-T").slot);
+
+        // ---------------------------------------------------------------- output
+        Path out = root.resolve("build/test-output/core");
+        new TimetablePrinter(sample.store).save(sample.timetable, sample.report, out);
+        String txt = Files.readString(out.resolve("timetable.txt"));
+        List<String> csv = Files.readAllLines(out.resolve("timetable.csv"));
+        check("C23", "Timetable is exported to TXT (weekly grid per year) and CSV", "FR-58, FR-59",
+                txt.contains("WEEKLY TIMETABLE - YEAR 1") && txt.contains("WEEKLY TIMETABLE - YEAR 4") && txt.contains("Dr. Mehmet Kaya")
+                        && csv.size() == 12 && csv.get(0).equals("session,courseTitle,year,instructor,day,start,end,room"),
+                "timetable.txt " + txt.length() + " chars, timetable.csv " + csv.size() + " lines");
+
+        // ---------------------------------------------------------------- scenario: capacity 90
+        Run cap = run(scenario("capacity-90"));
+        List<SchedulingProblem> noRoom = cap.report.byType(ProblemType.NO_ROOM);
+        check("C24", "Insufficient capacity leaves the session unscheduled as NO_ROOM", "HC-05, FR-27, FR-38, FR-39 / Scenarios 5, 10",
+                noRoom.size() == 2 && reason(cap, "SENG101-T").equals("HC-05: no classroom with capacity >= 90")
+                        && reason(cap, "SENG101-L").equals("HC-05: no laboratory with capacity >= 90"),
+                noRoom.stream().map(p -> p.session.id() + " " + p.type + " " + p.reason).toList().toString());
+
+        SchedulingProblem p101 = noRoom.stream().filter(p -> p.session.id().equals("SENG101-T")).findFirst().orElseThrow();
+        TimeSlot suggestion = cap.scheduler.suggestSlot(p101.session);
+        String draft = new EmailDraftGenerator().generateDraft(p101, suggestion);
+        Path mail = new EmailDraftGenerator().saveDraft(p101, draft, out);
+        check("C25", "Classroom request email is generated and saved", "FR-50, FR-51, FR-52, FR-53, FR-54 / Scenario 11",
+                draft.contains("Subject: Classroom Request – SENG101") && draft.contains("Course: SENG101 – Introduction to Software Engineering (Theory)")
+                        && draft.contains("Number of Students: 90") && draft.contains("Required Room Type: Classroom")
+                        && suggestion != null && draft.contains("Preferred Time: ") && Files.exists(mail),
+                "suggested " + suggestion + ", saved " + root.relativize(mail));
+        check("C26", "Suggested time keeps instructor and year group free", "FR-52, HC-01, HC-03, HC-07",
+                suggestion != null && new ConstraintChecker(cap.store, cap.timetable).checkInstructorConflict(p101.session, suggestion, null) == null
+                        && new ConstraintChecker(cap.store, cap.timetable).checkYearGroupConflict(p101.session, suggestion, null) == null
+                        && new ConstraintChecker(cap.store, cap.timetable).checkInstructorAvailability(p101.session, suggestion) == null,
+                "suggestion " + suggestion);
+
+        // ---------------------------------------------------------------- scenario: fixed time conflicts with HC-07
+        Run fixed = run(scenario("fixed-time-conflict"));
+        check("C27", "Mandatory request conflicting with a hard constraint is reported, not forced", "FR-36, HC-07, HC-08 / Scenario 7",
+                fixed.timetable.find("SENG301-T") == null && reason(fixed, "SENG301-T").startsWith("HC-07: mandatory fixed time FRI 13:00-16:00")
+                        && fixed.report.problems.get(0).type == ProblemType.CONSTRAINT,
+                "SENG301-T " + fixed.report.problems.get(0).type + " — " + reason(fixed, "SENG301-T"));
+
+        // ---------------------------------------------------------------- scenario: invalid input
+        Run bad = run(scenario("invalid-input"));
+        List<String> w = bad.summary.warnings();
+        check("C28", "Invalid records are skipped with file name, line number and reason", "FR-02, FR-07, FR-08, FR-11, NFR-01 / Scenario 12",
+                w.contains("courses.csv, line 5: invalid value \"three\" for theory hours -> record skipped")
+                        && w.contains("constraints.txt, line 7: course \"SENG999\" not found -> request ignored")
+                        && bad.summary.courses() == 5,
+                w.toString());
+
+        // ---------------------------------------------------------------- scenario: missing file
+        Run missing = run(scenario("missing-rooms-file"));
+        check("C29", "A missing input file is reported and generation does not run", "FR-06, FR-18, NFR-01 / Scenario 12",
+                missing.summary.errors().stream().anyMatch(e -> e.contains("rooms.csv") && e.contains("not found"))
+                        && !missing.store.isReady() && missing.timetable.all().isEmpty(),
+                missing.summary.errors().toString());
+
+        System.out.println("=== CoreTest result: " + passed + " passed, " + failed + " failed");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+
+    // ==================================================================== helpers
+
+    private record Run(DataStore store, DataLoader.LoadSummary summary, Timetable timetable, Scheduler scheduler, SchedulingReport report) {}
+
+    private static Run run(Path dataDir) {
+        DataStore store = new DataStore();
+        DataLoader.LoadSummary summary = new DataLoader().loadAll(dataDir, store);
+        Timetable timetable = new Timetable();
+        Scheduler scheduler = new Scheduler(store, timetable);
+        SchedulingReport report = store.isReady() ? scheduler.generate() : new SchedulingReport();
+        return new Run(store, summary, timetable, scheduler, report);
+    }
+
+    private static Path scenario(String name) { return root.resolve("tests/data/scenarios").resolve(name); }
+
+    private static String reason(Run r, String sessionId) {
+        SchedulingProblem p = r.report.find(sessionId);
+        return p == null ? "(scheduled)" : p.reason;
+    }
+
+    private static void expectRejected(String id, String title, String refs, Run r, TimetableEditor editor,
+                                       String session, DayOfWeek day, int hour, String roomId, String code) {
+        Assignment a = r.timetable.find(session);
+        String before = a.slot + " " + a.room.id;
+        TimetableEditor.Validation v = editor.applyChange(a, new TimeSlot(day, hour, a.slot.duration()), r.store.rooms.get(roomId), true);
+        Assignment after = r.timetable.find(session);
+        check(id, title, refs, !v.accepted() && v.hard().stream().anyMatch(x -> x.code.equals(code)) && (after.slot + " " + after.room.id).equals(before),
+                session + " -> " + day.name().substring(0, 3) + " " + hour + ":00 " + roomId + ": " + v.hard() + "; kept at " + before);
+    }
+
+    /** Hard constraints re-checked without using ConstraintChecker. */
+    private static List<String> independentHardConstraintCheck(Run r) {
+        List<String> problems = new ArrayList<>();
+        List<Assignment> all = r.timetable.all();
+        for (int i = 0; i < all.size(); i++) {
+            Assignment a = all.get(i);
+            Course c = a.session.course;
+            if (a.slot.day().getValue() > 5 || a.slot.startHour() < 9 || a.slot.endHour() > 17) problems.add("HC-04 " + a.session.id());
+            if (a.room.capacity < c.students) problems.add("HC-05 " + a.session.id());
+            RoomType needed = a.session.type == SessionType.THEORY ? RoomType.CLASSROOM : c.labRoomType;
+            if (a.room.type != needed) problems.add("HC-06 " + a.session.id());
+            Instructor in = r.store.instructors.get(c.instructorId);
+            for (TimeSlot u : in.unavailable) if (overlap(u, a.slot)) problems.add("HC-07 " + a.session.id());
+            for (TimeSlot u : a.room.unavailable) if (overlap(u, a.slot)) problems.add("HC-09 " + a.session.id());
+            for (int j = i + 1; j < all.size(); j++) {
+                Assignment b = all.get(j);
+                if (!overlap(a.slot, b.slot)) continue;
+                if (c.instructorId.equals(b.session.course.instructorId)) problems.add("HC-01 " + a.session.id() + "/" + b.session.id());
+                if (a.room.id.equals(b.room.id)) problems.add("HC-02 " + a.session.id() + "/" + b.session.id());
+                if (c.year == b.session.course.year) problems.add("HC-03 " + a.session.id() + "/" + b.session.id());
+            }
+        }
+        return problems;
+    }
+
+    private static boolean overlap(TimeSlot a, TimeSlot b) {
+        return a.day() == b.day() && a.startHour() < b.endHour() && b.startHour() < a.endHour();
+    }
+
+    private static boolean startsBefore(TimeSlot a, TimeSlot b) {
+        return a.day().getValue() < b.day().getValue() || (a.day() == b.day() && a.startHour() < b.startHour());
+    }
+
+    private static String describe(Timetable t) {
+        return t.all().stream().map(a -> a.session.id() + "@" + a.slot + "@" + a.room.id).sorted().toList().toString();
+    }
+
+    private static void check(String id, String title, String refs, boolean ok, String detail) {
+        if (ok) passed++; else failed++;
+        System.out.printf("%s %s | %s | %s%n      -> %s%n", ok ? "PASS" : "FAIL", id, title, refs, detail.replace(root.toString(), ".").replaceAll("\\s+", " ").trim());
+    }
+}
