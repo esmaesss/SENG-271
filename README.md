@@ -1,141 +1,275 @@
 <div align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=3165E8&height=150&section=header&text=Timetable%20Management&fontSize=45&fontColor=ffffff&desc=Department%20Course%20Scheduling%20System&descSize=20" width="100%" />
 
-  # 📅 Department Course Timetable Management System
+<h1>Department Course Timetable Management System</h1>
 
-  [![Java Version](https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)]()
-  [![UI Framework](https://img.shields.io/badge/UI-Java_Swing-3165E8?style=for-the-badge)]()
-  [![Version](https://img.shields.io/badge/Version-Code_v1-success?style=for-the-badge)]()
-  [![License](https://img.shields.io/badge/License-Academic-lightgrey?style=for-the-badge)]()
+<p>
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=500&size=19&duration=3200&pause=900&color=3165E8&center=true&vCenter=true&width=620&height=34&lines=Rule-based+weekly+timetable+generation;Nine+hard+constraints%2C+checked+on+every+change;Manual+editing+with+instant+conflict+detection;Classroom+request+drafts+for+unplaced+sessions" alt="Rule-based weekly timetable generation" />
+</p>
 
-  *A robust, Java-based desktop application with a modern Swing UI that automatically generates weekly university course timetables while enforcing strict scheduling constraints and handling resource conflicts.*
-  
-  ---
+<p>
+  <img src="https://img.shields.io/badge/Java-17%2B-0B1F3A?style=flat-square&logo=openjdk&logoColor=white" alt="Java 17+" />
+  <img src="https://img.shields.io/badge/UI-Java%20Swing-0B1F3A?style=flat-square" alt="Java Swing" />
+  <img src="https://img.shields.io/badge/dependencies-none-0B1F3A?style=flat-square" alt="No external dependencies" />
+  <a href="tests/README.md"><img src="https://img.shields.io/badge/tests-51%2F51%20passing-1F8A5B?style=flat-square" alt="51 of 51 tests passing" /></a>
+  <img src="https://img.shields.io/badge/course-SENG%20271-3165E8?style=flat-square" alt="SENG 271" />
+</p>
+
+<p>
+  A Java Swing desktop application that builds a weekly course timetable for a university
+  department from four plain-text input files. It respects instructor, room and year-group
+  constraints, explains every session it cannot place, and lets the coordinator adjust the
+  result by hand without breaking any rule.
+</p>
+
+<p>
+  <a href="#getting-started"><strong>Getting started</strong></a> &nbsp;·&nbsp;
+  <a href="#screenshots"><strong>Screenshots</strong></a> &nbsp;·&nbsp;
+  <a href="#how-scheduling-works"><strong>How it works</strong></a> &nbsp;·&nbsp;
+  <a href="tests/README.md"><strong>Test evidence</strong></a> &nbsp;·&nbsp;
+  <a href="docs/"><strong>Documentation</strong></a>
+</p>
+
+<img src="docs/images/demo.gif" alt="Loading data, generating the timetable, browsing the calendar and a rejected manual edit" width="92%" />
+
+<sub>Loading the sample data, generating the timetable, browsing the calendar and a manual edit rejected by HC-02.</sub>
+
 </div>
 
-## 👥 Team
+<br>
 
-| Name | GitHub Profile | 
-| :--- | :--- | 
-| **Esma Çalış** | [@esmaesss](https://github.com/esmaesss) | 
-| **Çağatay Temel** | [@Cagatackle](https://github.com/Cagatackle) | 
+## Highlights
 
-## ⚙️ Requirements
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>Automatic scheduling</h4>
+      A deterministic, rule-based engine places fixed-time sessions first, orders the rest by
+      class size and picks the smallest suitable room. Every attempt is written to an activity log.
+    </td>
+    <td width="50%" valign="top">
+      <h4>Constraint validation</h4>
+      Nine hard constraints (HC-01 to HC-09) and the mandatory-room rule are checked both during
+      generation and on every manual change. Soft constraints only raise warnings.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Explainable results</h4>
+      Unplaced sessions are classified as <code>NO_ROOM</code> or <code>CONSTRAINT</code>, and each
+      one carries the rule code that blocked it, for example
+      <code>HC-05: no classroom with capacity &gt;= 90</code>.
+    </td>
+    <td valign="top">
+      <h4>Safe manual editing</h4>
+      Move, remove or assign sessions from the interface. A change that violates a hard constraint
+      is rejected and the current assignment is kept; soft violations ask for confirmation.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Classroom requests</h4>
+      For a <code>NO_ROOM</code> session the application drafts a formal email to Student Affairs,
+      with the student count, required room type and a time that keeps the instructor and year
+      group free.
+    </td>
+    <td valign="top">
+      <h4>Robust input handling</h4>
+      Missing files and malformed records are reported with file name, line number and reason.
+      The application keeps running and skips only the invalid records.
+    </td>
+  </tr>
+</table>
 
-* **Java:** Version `17` or later
-* **External libraries:** `[none]` *(Java Swing is fully built into the JDK, ensuring zero external dependencies)*
+## Screenshots
 
----
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/overview.png" alt="Overview screen" /></td>
+    <td width="50%"><img src="docs/images/weekly-calendar.png" alt="Weekly calendar for all year groups" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Overview</b> · counts, quick actions and the generation log</sub></td>
+    <td align="center"><sub><b>Weekly calendar</b> · Monday to Friday, filterable by year group</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/edit-rejected.png" alt="Manual edit rejected by a hard constraint" /></td>
+    <td><img src="docs/images/unscheduled.png" alt="Unscheduled sessions with reasons" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Manual edit</b> · a room conflict is rejected and nothing changes</sub></td>
+    <td align="center"><sub><b>Unscheduled sessions</b> · problem type and the rule that blocked them</sub></td>
+  </tr>
+</table>
 
-## 🚀 How to Compile and Run
+<details>
+<summary><b>More screenshots</b></summary>
+<br>
 
-### Option A: From the Terminal (Repository Root)
+| Session list | Classroom request draft |
+| :---: | :---: |
+| <img src="docs/images/session-list.png" alt="Detailed session list" /> | <img src="docs/images/classroom-request.png" alt="Classroom request email draft" /> |
+
+<p align="center"><img src="docs/images/weekly-calendar-year2.png" alt="Weekly calendar filtered to Year 2" width="70%" /><br><sub>Weekly calendar filtered to Year 2</sub></p>
+
+</details>
+
+## Built with
+
+<p>
+  <a href="https://openjdk.org/"><img src="https://skillicons.dev/icons?i=java" height="44" alt="Java" /></a>&nbsp;
+  <a href="https://www.jetbrains.com/idea/"><img src="https://skillicons.dev/icons?i=idea" height="44" alt="IntelliJ IDEA" /></a>&nbsp;
+  <a href="https://git-scm.com/"><img src="https://skillicons.dev/icons?i=git" height="44" alt="Git" /></a>&nbsp;
+  <a href="https://github.com/"><img src="https://skillicons.dev/icons?i=github" height="44" alt="GitHub" /></a>
+</p>
+
+Java 17 and the standard library only. The user interface is Java Swing, which ships with the
+JDK, so there is nothing else to install.
+
+## Getting started
+
+**Requirements:** JDK 17 or newer.
+
+From the repository root:
 
 ```bash
-# 1. Compile the source code into an 'out' directory
 javac -encoding UTF-8 -d out src/main/java/timetable/*.java
-
-# 2. Run the application
 java -cp out timetable.Main
 ```
 
+Then, in the window: **Load input data → Load data from ./data**, followed by
+**Generate timetable → Generate weekly timetable**.
+
 <details>
-<summary><b>Option B: Using an IDE (IntelliJ IDEA)</b> <i>(Click to expand)</i></summary>
+<summary><b>Running from IntelliJ IDEA</b></summary>
 <br>
 
-1. Open the repository root folder (`Seng-271`) in IntelliJ.
-2. Ensure the JDK is set to version 17 or higher in **Project Structure**.
-3. Locate `src/main/java/timetable/Main.java` in the Project Explorer.
-4. Right-click `Main.java` and select **"Run 'Main.main()'"**.
+1. Open the repository root folder in IntelliJ IDEA.
+2. In **Project Structure**, set the project SDK to JDK 17 or newer.
+3. Open `src/main/java/timetable/Main.java` and choose **Run 'Main.main()'**.
+
 </details>
 
----
+## How scheduling works
 
-## 📂 Input Files
-
-The system reads initialization data from the `data/` directory. *(File formats are described in Section 5 of the SRS).*
-
-| File | Format | Content Description | 
-| :--- | :---: | :--- | 
-| 📄 `data/courses.csv` | **CSV** | Courses, curriculum, hours, and capacity | 
-| 📄 `data/instructors.txt` | **TXT** | Instructor availability and preferences | 
-| 📄 `data/rooms.csv` | **CSV** | Rooms, laboratories, and unavailable periods | 
-| 📄 `data/constraints.txt` | **TXT** | Special mandatory & preferred scheduling requests | 
-
----
-
-## 💻 Using the Application
-
-Navigate through the modern sidebar to manage the scheduling lifecycle:
-
-| Screen / Option | Description | 
-| :--- | :--- | 
-| 📥 **Load input data** | Reads files from the `data/` folder and dynamically checks for errors. | 
-| ⚙️ **Generate timetable** | Runs the automatic rule-based constraint-satisfaction scheduling algorithm. | 
-| 📅 **Weekly timetable** | Explores the calendar grid per year group and reviews scheduled sessions. | 
-| ⚠️ **Unscheduled & warnings** | Lists sessions that could not be scheduled and soft-constraint warnings. | 
-| ✏️ **Edit assignment** | Allows manual moving or assigning of sessions with real-time hard-constraint validation. | 
-| ✉️ **Classroom request** | Prepares a formal email draft for sessions lacking a suitable room (`NO ROOM`). | 
-| 💾 **Export files** | Saves current timetables and reports to the output folder. | 
-
----
-
-## 📤 Outputs
-
-All generated files are safely stored in the `output/` directory:
-* 🗂️ **Timetables:** `timetable.txt`, `timetable.csv`
-* 📊 **Reports:** Unscheduled sessions report
-* 📧 **Drafts:** Classroom request emails (e.g., `classroom_request_<course_code>.txt`)
-
----
-
-## 🏗️ Repository Structure
-
-```text
-📦 Seng-271
- ┣ 📂 docs/
- ┃ ┣ 📂 requirements/   # SRS versions
- ┃ ┣ 📂 design/         # SDD versions and diagram source files
- ┃ ┣ 📂 testing/        # Test results
- ┃ ┗ 📂 checkpoints/    # Checkpoint reports
- ┣ 📂 data/             # Input files (.csv, .txt)
- ┣ 📂 src/              # Java source code
- ┗ 📂 output/           # Generated timetables and emails
+```mermaid
+flowchart LR
+    A[Load and validate<br/>input files] --> B[Create theory and<br/>laboratory sessions]
+    B --> C[Place mandatory<br/>fixed-time sessions]
+    C --> D[Order the rest<br/>by student count]
+    D --> E{Valid slot<br/>and room?}
+    E -- yes --> F[Assign, smallest<br/>suitable room]
+    E -- no room fits --> G[Unscheduled:<br/>NO_ROOM]
+    E -- rule blocks it --> H[Unscheduled:<br/>CONSTRAINT]
+    G --> I[Classroom<br/>request draft]
 ```
 
----
+Candidate slots that raise no soft warning are tried first. Every candidate passes the same
+`ConstraintChecker` that later validates manual edits, so automatic and manual changes follow
+identical rules.
 
-## 📌 Versions & Milestones
+<details>
+<summary><b>Constraint reference</b></summary>
+<br>
 
-| Version | Tag | Date | Summary | 
-| :--- | :---: | :--- | :--- | 
-| **Code v1** | `code-v1` | 05.11.2026 | Project skeleton, modern UI layout, data loading and model classes | 
-| **Code v2** | `code-v2` | - | - | 
-| **Code v3** | `code-v3` | - | - | 
-| **Code v4** | `code-v4` | - | - | 
-| **Code v5** | `code-v5` | - | - | 
-| **Code v6** | `code-v6` | - | - | 
-| **Final** | `final` | - | - | 
+| Code | Rule | Type |
+| :--- | :--- | :---: |
+| HC-01 | An instructor teaches one session at a time | Hard |
+| HC-02 | A room holds one session at a time | Hard |
+| HC-03 | A year group attends one session at a time | Hard |
+| HC-04 | Sessions run Monday to Friday, 09:00–17:00 | Hard |
+| HC-05 | Room capacity is at least the student count | Hard |
+| HC-06 | Theory in a classroom, laboratory in the required laboratory type | Hard |
+| HC-07 | The instructor is available | Hard |
+| HC-08 | A mandatory fixed time is respected | Hard |
+| HC-09 | The room is available | Hard |
+| MR-01 | A mandatory specific room is respected | Hard |
+| SC-01 | A laboratory comes after its theory session | Soft |
+| SC-02 | Preferred times and rooms are used where possible | Soft |
+| SC-03 | No idle gaps in a year group's day | Soft |
 
----
+</details>
 
-## 🚧 Known Limitations
+## Input and output
 
-> **Note:** These are expected limitations based on the current algorithm architecture.
+| Input file | Content |
+| :--- | :--- |
+| `data/courses.csv` | Courses, year, instructor, theory and laboratory hours, student count, laboratory type |
+| `data/instructors.txt` | Instructors, assigned courses, unavailable and preferred periods |
+| `data/rooms.csv` | Classrooms and laboratories, capacities, unavailable periods |
+| `data/constraints.txt` | Mandatory and preferred special requests |
 
-* 🔍 **No Backtracking:** The algorithm uses a first-fit approach. Early placements cannot be moved automatically to resolve later conflicts.
-* 📏 **Best-Fit Room Selection:** Room selection uses a best-fit strategy based on capacity, which may occasionally occupy a room needed by a subsequent session.
-* 🧱 **Indivisible Blocks:** A teaching block (theory or laboratory) is treated as a single consecutive session and cannot be split across multiple days.
+The file formats are described in Section 5 of the SRS. Exported files are written to `output/`:
+`timetable.txt` (a weekly grid per year group with the report), `timetable.csv` (one row per
+assignment) and `classroom_request_<course_code>.txt` (email drafts).
 
----
+## Testing
 
-## 📚 Documents
+The `tests/` folder contains 51 automated checks. 29 of them exercise the scheduling core
+directly, and 22 drive the real Swing window: they press buttons, fill the edit dialogs and read
+back what the screen shows. Every check is mapped to the assignment's suggested test scenarios
+and to the SRS v2 requirement it covers.
 
-* 📋 **SRS:** [`docs/requirements/`](docs/requirements/)
-* 📐 **SDD:** [`docs/design/`](docs/design/)
-* ✅ **Test results:** [`docs/testing/Test-Results.pdf`](docs/testing/Test-Results.pdf)
-* ✅ **Automated requirement tests:** [`tests/README.md`](tests/README.md) (51/51 checks passed, mapped to SRS v2 and the assignment's test scenarios)
+```powershell
+powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
+```
+
+See [`tests/README.md`](tests/README.md) for the traceability tables and the latest results.
+
+## Repository structure
+
+```text
+Seng-271/
+├── src/main/java/timetable/   application source (UI, input, domain, scheduling, output)
+├── data/                      sample input files
+├── tests/                     automated tests, scenario datasets and results
+├── docs/
+│   ├── requirements/          SRS versions
+│   ├── design/                SDD versions and diagram sources
+│   ├── testing/               test plans
+│   ├── version-notes/         release notes per code version
+│   └── images/                screenshots used in this README
+└── output/                    generated timetables and email drafts
+```
+
+## Versions
+
+| Version | Tag | Date | Summary |
+| :--- | :---: | :--- | :--- |
+| Code v1 | `code-v1` | 05.11.2026 | Project skeleton, Swing layout, data loading and model classes |
+| Code v2 | `code-v2` | – | – |
+| Code v3 | `code-v3` | – | – |
+| Code v4 | `code-v4` | – | – |
+| Code v5 | `code-v5` | – | – |
+| Code v6 | `code-v6` | – | – |
+| Final | `final` | – | – |
+
+## Known limitations
+
+- **No backtracking.** The engine is first-fit: a session placed early is not moved later to make
+  room for another one, so a valid timetable can occasionally be missed.
+- **Best-fit rooms.** Choosing the smallest suitable room can still take a room that a later
+  session would have needed.
+- **Indivisible blocks.** Each theory or laboratory block is one continuous session on a single day.
+
+## Documentation
+
+| Document | Location |
+| :--- | :--- |
+| Software Requirements Specification | [`docs/requirements/`](docs/requirements/) |
+| Software Design Description | [`docs/design/`](docs/design/) |
+| Test plans | [`docs/testing/`](docs/testing/) |
+| Automated test evidence | [`tests/README.md`](tests/README.md) |
+| Release notes | [`docs/version-notes/`](docs/version-notes/) |
+
+## Team
+
+| Name | GitHub |
+| :--- | :--- |
+| Esma Çalış | [@esmaesss](https://github.com/esmaesss) |
+| Çağatay Temel | [@Cagatackle](https://github.com/Cagatackle) |
+
+<br>
 
 <div align="center">
-  <i>Developed for SENG 271 Software Project Assignment</i>
+  <sub>Developed for the SENG 271 term project.</sub>
 </div>
