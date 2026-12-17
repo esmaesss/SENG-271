@@ -58,13 +58,19 @@ final class ConstraintChecker {
         if(preferredFixed!=null&&!preferredFixed.mandatory()) {
             try { if(!TimeSlot.parse(preferredFixed.value).equalsSlot(slot)) w.add("SC-02: Preferred session time was not used"); } catch(Exception invalidTime) { /* reported while loading */ }
         }
-        boolean gap=false;
-        for(Assignment a:timetable.byYear(s.course.year)) if(a!=ignored && a.session!=s && a.slot.day()==slot.day() && !a.slot.overlaps(slot)) {
-            if(slot.endHour()<a.slot.startHour() && a.slot.startHour()-slot.endHour()>0) gap=true;
-            if(a.slot.endHour()<slot.startHour() && slot.startHour()-a.slot.endHour()>0) gap=true;
+        // SC-03: mark the hours of the year group on that day (with the new slot) and look for an empty hour between the first and last session.
+        boolean[] busy=new boolean[17]; boolean hadGap=false, others=false;
+        for(Assignment a:timetable.byYear(s.course.year)) if(a!=ignored && a.session!=s && a.slot.day()==slot.day()) { others=true; for(int h=a.slot.startHour();h<a.slot.endHour();h++) busy[h]=true; }
+        if(others) {
+            hadGap=hasGap(busy);
+            for(int h=slot.startHour();h<slot.endHour()&&h<17;h++) busy[h]=true;
+            if(!hadGap&&hasGap(busy)) w.add("SC-03: Slot creates a gap in year group "+s.course.year+" timetable on "+slot.day().name().substring(0,3));
         }
-        if(gap) w.add("SC-03: Slot creates a gap in year group "+s.course.year+" timetable");
         return w;
+    }
+    private static boolean hasGap(boolean[] busy) {
+        int first=-1,last=-1; for(int h=9;h<17;h++) if(busy[h]) { if(first<0) first=h; last=h; }
+        for(int h=first+1;first>=0&&h<last;h++) if(!busy[h]) return true; return false;
     }
     private static boolean startsBefore(TimeSlot a,TimeSlot b) {
         return a.day().getValue()<b.day().getValue() || (a.day()==b.day()&&a.startHour()<b.startHour());
