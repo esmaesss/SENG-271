@@ -98,6 +98,8 @@ public final class UiTest {
         r = edit("SENG201-T", "WED", 13, "A101", 0);
         check("T4", "Edit rejected: instructor conflict (HC-01)", "FR-45, FR-46, NFR-06 / Scenario 2",
                 r.contains("HC-01") && r.contains("REJECTED") && slot("SENG201-T").equals("MON 09:00-12:00"), r);
+        check("T4b", "A rejected edit also lists valid options for the session", "FR-23, FR-45 / version 7",
+                r.contains("Valid options instead") && r.contains("see Valid moves"), r);
         r = edit("SENG202-T", "WED", 9, "A101", 0);
         check("T5", "Edit rejected: room conflict (HC-02)", "FR-45, FR-46, NFR-06 / Scenario 3",
                 r.contains("HC-02") && r.contains("REJECTED") && slot("SENG202-T").equals("TUE 09:00-12:00"), r);
@@ -158,6 +160,27 @@ public final class UiTest {
                 txt.contains("WEEKLY TIMETABLE - YEAR 1") && txt.contains("WEEKLY TIMETABLE - YEAR 4") && csv.lines().count() == 12,
                 saved + " (csv lines " + csv.lines().count() + ")");
 
+        // T19 --------------------------------------------------------------- alternative timetables
+        click("Alternative timetables");
+        screenshot("06_alternative_timetables");
+        int altRows = get(() -> alternativesTable().getRowCount());
+        String summary = get(() -> components().stream().filter(c -> c instanceof JLabel l && l.getText() != null && l.getText().contains("alternative timetables also satisfy"))
+                .map(c -> ((JLabel) c).getText()).findFirst().orElse("missing"));
+        String firstChange = get(() -> String.valueOf(alternativesTable().getValueAt(0, 3)));
+        String before19 = timetableText();
+        edt(() -> alternativesTable().setRowSelectionInterval(0, 0));
+        click("Apply selected alternative");
+        JOptionPane confirm = dialog();
+        String confirmText = text(confirm);
+        close(confirm, JOptionPane.YES_OPTION);
+        String after19 = timetableText();
+        int altRowsAfter = get(() -> alternativesTable().getRowCount());
+        String firstAfter = get(() -> String.valueOf(alternativesTable().getValueAt(0, 3)));
+        check("T19", "Alternative timetables are listed and one can be applied, keeping the old one to switch back", "FR-23, FR-44 / version 7",
+                altRows == 5 && summary.contains("5 alternative timetables also satisfy every hard constraint") && confirmText.contains("Replace the current timetable")
+                        && !after19.equals(before19) && altRowsAfter == 5 && !firstAfter.equals(firstChange) && get(() -> issuesTableRows()) == 0,
+                altRows + " alternatives; applied: " + firstChange + " | now row 1: " + firstAfter);
+
         // T14-T15 ----------------------------------------------------------- scenario: capacity 90
         open(scenario("capacity-90"));
         loadAndGenerate();
@@ -167,6 +190,13 @@ public final class UiTest {
         check("T14", "Insufficient capacity: sessions listed as NO_ROOM with HC-05 reason", "FR-27, FR-38, FR-39, FR-43 / Scenarios 5, 10",
                 issues.contains("SENG101-T NO_ROOM HC-05: no classroom with capacity >= 90")
                         && issues.contains("SENG101-L NO_ROOM HC-05: no laboratory with capacity >= 90"), issues);
+
+        selectRow(issuesTable(), "SENG101-T");
+        sleep(200);
+        String why = get(() -> components().stream().filter(c -> c instanceof JTextArea a && a.getText().startsWith("SENG101-T · NO_ROOM"))
+                .map(c -> ((JTextArea) c).getText()).findFirst().orElse("missing"));
+        check("T20", "Selecting an unscheduled session shows its root cause and what would help", "FR-39, NFR-09 / version 7",
+                why.contains("Root cause: the largest classroom in rooms.csv is A101 with 80 seats") && why.contains("What would help"), why);
 
         click("Classroom request");
         click("Create classroom request draft");
@@ -374,6 +404,19 @@ public final class UiTest {
     private static JTable calendarTable() { return table(t -> t.getModel().getColumnName(0).equals("TIME")); }
 
     private static JTable sessionTable() { return table(t -> t.getModel().getColumnName(0).equals("Session") && t.getColumnCount() == 7); }
+
+    private static JTable alternativesTable() { return table(t -> t.getModel().getColumnName(0).equals("#")); }
+
+    private static int issuesTableRows() { return issuesTable().getRowCount(); }
+
+    /** The window's timetable as text, read only to confirm what the screen shows. */
+    private static String timetableText() {
+        return get(() -> {
+            var field = MainFrame.class.getDeclaredField("timetable");
+            field.setAccessible(true);
+            return ((Timetable) field.get(frame)).all().stream().map(a -> a.session.id() + "@" + a.slot + "@" + a.room.id).sorted().toList().toString();
+        });
+    }
 
     private static JTable issuesTable() { return table(t -> t.getModel().getColumnName(0).equals("Session") && t.getColumnCount() == 4); }
 
