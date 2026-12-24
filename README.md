@@ -3,22 +3,23 @@
 <h1>Department Course Timetable Management System</h1>
 
 <p>
-  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=500&size=19&duration=3200&pause=900&color=3165E8&center=true&vCenter=true&width=620&height=34&lines=Rule-based+weekly+timetable+generation;Nine+hard+constraints%2C+checked+on+every+change;Manual+editing+with+instant+conflict+detection;Classroom+request+drafts+for+unplaced+sessions" alt="Rule-based weekly timetable generation" />
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=500&size=19&duration=3200&pause=900&color=3165E8&center=true&vCenter=true&width=620&height=34&lines=Backtracking+weekly+timetable+generation;Nine+hard+constraints%2C+checked+on+every+change;Alternative+timetables+when+they+exist;Root-cause+explanations+for+unplaced+sessions" alt="Backtracking weekly timetable generation" />
 </p>
 
 <p>
   <img src="https://img.shields.io/badge/Java-17%2B-0B1F3A?style=flat-square&logo=openjdk&logoColor=white" alt="Java 17+" />
   <img src="https://img.shields.io/badge/UI-Java%20Swing-0B1F3A?style=flat-square" alt="Java Swing" />
   <img src="https://img.shields.io/badge/dependencies-none-0B1F3A?style=flat-square" alt="No external dependencies" />
-  <a href="tests/README.md"><img src="https://img.shields.io/badge/tests-51%2F51%20passing-1F8A5B?style=flat-square" alt="51 of 51 tests passing" /></a>
+  <a href="tests/README.md"><img src="https://img.shields.io/badge/tests-66%2F66%20passing-1F8A5B?style=flat-square" alt="66 of 66 tests passing" /></a>
   <img src="https://img.shields.io/badge/course-SENG%20271-3165E8?style=flat-square" alt="SENG 271" />
 </p>
 
 <p>
   A Java Swing desktop application that builds a weekly course timetable for a university
   department from four plain-text input files. It respects instructor, room and year-group
-  constraints, explains every session it cannot place, and lets the coordinator adjust the
-  result by hand without breaking any rule.
+  constraints, backtracks when an early choice blocks a later session, explains the root cause of
+  every session it cannot place, offers alternative timetables when they exist, and lets the
+  coordinator adjust the result by hand without breaking any rule.
 </p>
 
 <p>
@@ -42,9 +43,10 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>Automatic scheduling</h4>
-      A deterministic, rule-based engine places fixed-time sessions first, orders the rest by
-      class size and picks the smallest suitable room. Every attempt is written to an activity log.
+      <h4>Automatic scheduling with backtracking</h4>
+      A deterministic search places fixed-time sessions first, orders the rest by class size and
+      picks the smallest suitable room. When a session has no valid place, it backtracks and moves
+      earlier sessions instead of giving up. Every decision is written to an activity log.
     </td>
     <td width="50%" valign="top">
       <h4>Constraint validation</h4>
@@ -55,9 +57,10 @@
   <tr>
     <td valign="top">
       <h4>Explainable results</h4>
-      Unplaced sessions are classified as <code>NO_ROOM</code> or <code>CONSTRAINT</code>, and each
-      one carries the rule code that blocked it, for example
-      <code>HC-05: no classroom with capacity &gt;= 90</code>.
+      Unplaced sessions are classified as <code>NO_ROOM</code> or <code>CONSTRAINT</code>. Each one
+      carries the rule code (<code>HC-05: no classroom with capacity &gt;= 90</code>), the root cause
+      behind it (which sessions take every possible time, the largest room, an instructor's
+      unavailability) and what would help.
     </td>
     <td valign="top">
       <h4>Safe manual editing</h4>
@@ -75,7 +78,21 @@
     <td valign="top">
       <h4>Robust input handling</h4>
       Missing files and malformed records are reported with file name, line number and reason.
-      The application keeps running and skips only the invalid records.
+      A missing file is reported once as the root cause instead of one error per record. The
+      application keeps running and skips only the invalid records.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Alternative timetables</h4>
+      After generation, a second search looks for other timetables that also satisfy every hard
+      constraint, ranks them by soft warnings and lets the coordinator preview or apply one. When
+      the timetable is the only valid one, it says so and shows none.
+    </td>
+    <td valign="top">
+      <h4>Valid moves on conflict</h4>
+      For any scheduled session the application lists every time and room it could move to without
+      breaking a hard constraint. A rejected manual edit suggests the first valid options.
     </td>
   </tr>
 </table>
@@ -154,18 +171,38 @@ Then, in the window: **Load input data → Load data from ./data**, followed by
 ```mermaid
 flowchart LR
     A[Load and validate<br/>input files] --> B[Create theory and<br/>laboratory sessions]
-    B --> C[Place mandatory<br/>fixed-time sessions]
-    C --> D[Order the rest<br/>by student count]
+    B --> C{Any room and time<br/>that can ever fit?}
+    C -- no --> G[Unscheduled with<br/>root cause]
+    C -- yes --> D[Backtracking search:<br/>fixed-time first,<br/>then by student count]
     D --> E{Valid slot<br/>and room?}
-    E -- yes --> F[Assign, smallest<br/>suitable room]
-    E -- no room fits --> G[Unscheduled:<br/>NO_ROOM]
-    E -- rule blocks it --> H[Unscheduled:<br/>CONSTRAINT]
-    G --> I[Classroom<br/>request draft]
+    E -- yes --> F[Assign, check that every<br/>later session still fits]
+    E -- no --> R[Backtrack: move an<br/>earlier session]
+    R --> D
+    F --> H[Best timetable:<br/>most sessions placed]
+    H --> I[Search for alternative<br/>timetables]
+    H --> G
+    G --> J[Classroom request<br/>for NO_ROOM]
 ```
 
-Candidate slots that raise no soft warning are tried first. Every candidate passes the same
-`ConstraintChecker` that later validates manual edits, so automatic and manual changes follow
-identical rules.
+The search tries the options of each session in the same order as a simple first-fit pass:
+fixed or preferred time first, slots without soft warnings before slots with warnings, the
+preferred room, then the smallest room that fits. Its first branch is therefore that first-fit
+pass, and the sample data gives the same timetable as before. When an early choice leaves a later
+session without any place, the search backtracks; forward checking cuts such branches as soon as a
+later session has no option left. If no complete timetable exists, it keeps the arrangement that
+places the most sessions and, when the search finished, states that no arrangement places more.
+A node limit (200,000) keeps generation fast and deterministic.
+
+Every candidate passes the same `ConstraintChecker` that later validates manual edits, so automatic
+and manual changes follow identical rules.
+
+**Alternatives.** A second search looks for other complete timetables: one pass in the normal
+order, one pass per session that must leave its current time, and a few shuffled passes with fixed
+seeds. Up to five timetables with different session times are kept, ranked by the number of soft
+warnings (SC-01 to SC-03), then by how much they differ from the current one. The
+*Alternative timetables* screen previews or applies one, and the replaced timetable stays in the
+list. When the first pass ends without finding any, the timetable is the only valid choice of
+times and no alternative is shown.
 
 <details>
 <summary><b>Constraint reference</b></summary>
@@ -200,13 +237,19 @@ identical rules.
 
 The file formats are described in Section 5 of the SRS. Exported files are written to `output/`:
 `timetable.txt` (a weekly grid per year group with the report), `timetable.csv` (one row per
-assignment) and `classroom_request_<course_code>.txt` (email drafts).
+assignment) and `classroom_request_<session_id>.txt` (email drafts, one per session, for example
+`classroom_request_SENG101-T.txt`).
+
+`courses.csv` and `rooms.csv` may start with a header line; it is recognised by its content, so a
+file without a header keeps its first record.
 
 ## Testing
 
-The `tests/` folder contains 51 automated checks. 29 of them exercise the scheduling core
-directly, and 22 drive the real Swing window: they press buttons, fill the edit dialogs and read
-back what the screen shows. Every check is mapped to the assignment's suggested test scenarios
+The `tests/` folder contains 66 automated checks. 41 of them exercise the scheduling core
+directly, and 25 drive the real Swing window: they press buttons, fill the edit dialogs and read
+back what the screen shows. They include a scenario that first-fit cannot solve but backtracking
+can, an over-booked day where the search proves the best possible result, and a forced timetable
+with no alternative. Every check is mapped to the assignment's suggested test scenarios
 and to the SRS v2 requirement it covers.
 
 ```powershell
@@ -245,11 +288,16 @@ Seng-271/
 
 ## Known limitations
 
-- **No backtracking.** The engine is first-fit: a session placed early is not moved later to make
-  room for another one, so a valid timetable can occasionally be missed.
-- **Best-fit rooms.** Choosing the smallest suitable room can still take a room that a later
-  session would have needed.
+- **Search limit.** On large or heavily over-booked inputs the backtracking search can stop at its
+  node limit; the log then says so, and the result is the best arrangement found, not a proven
+  optimum.
+- **Alternatives are a sample.** At most five alternatives are shown. Timetables that differ only
+  in rooms are not counted as different.
+- **No sections or electives.** The input has one group per course and year, so all courses of a
+  year group count as clashing. Moving a single student to another section is not modelled.
 - **Indivisible blocks.** Each theory or laboratory block is one continuous session on a single day.
+- **Runs on the interface thread.** Generation usually takes well under a second, but an
+  over-booked input that reaches the node limit can freeze the window for a few seconds.
 
 ## Documentation
 

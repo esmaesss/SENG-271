@@ -1,10 +1,10 @@
-﻿=== UiTest — Swing end-to-end tests (project root: .)
+=== UiTest — Swing end-to-end tests (project root: .)
 PASS T0 | Sidebar navigation is readable: active item blue with white text | FR-60, NFR-02
       -> java.awt.Color[r=49,g=101,b=232] / java.awt.Color[r=255,g=255,b=255]
 PASS T1 | Load input data and show counts | FR-01, FR-03, FR-04, FR-05, FR-09, FR-62
       -> Loaded courses: 6 · instructors: 6 · rooms: 6 · requests: 5 Warnings: 0
 PASS T2 | Automatic generation schedules all 11 sessions, fixed-time session first | FR-18, FR-19, FR-28 / Scenarios 1, 7
-      -> Summary: 11 total · 11 scheduled · 0 unscheduled · 0 warnings
+      -> Summary: 11 total · 11 scheduled · 0 unscheduled · 0 warnings 5 alternative timetables also satisfy every hard constraint. Best one: 0 soft warnings, current: 0.
 PASS T2b | Generation log shows that alternative slots and rooms were tried | FR-23, FR-28 / Scenario 9
       -> [OK] SENG102-L → TUE 13:00-15:00 · B201 (after 3 rejected attempts)
 PASS T3 | Weekly calendar filtered to Year 2 is correct | FR-41, FR-56
@@ -14,17 +14,19 @@ PASS T3b | All-years calendar shows sessions sharing an hour together | FR-41, F
 PASS T3c | Session list shows every scheduled session with its details | FR-42, FR-56
       -> 11 rows, first instructor Dr. Selin Arslan
 PASS T4 | Edit rejected: instructor conflict (HC-01) | FR-45, FR-46, NFR-06 / Scenario 2
-      -> HC-01: Instructor is already teaching SENG301-T at this time Modification REJECTED. The current assignment is kept.
+      -> HC-01: Instructor is already teaching SENG301-T at this time Modification REJECTED. The current assignment is kept. Valid options instead (16 in total, see Valid moves): MON 14:00-17:00 · A102 · SC-01: Theory would be after its laboratory TUE 14:00-17:00 · A101 · SC-01: Theory would be after its laboratory WED 09:00-12:00 · A102 · SC-01: Theory would be after its laboratory
+PASS T4b | A rejected edit also lists valid options for the session | FR-23, FR-45 / version 7
+      -> HC-01: Instructor is already teaching SENG301-T at this time Modification REJECTED. The current assignment is kept. Valid options instead (16 in total, see Valid moves): MON 14:00-17:00 · A102 · SC-01: Theory would be after its laboratory TUE 14:00-17:00 · A101 · SC-01: Theory would be after its laboratory WED 09:00-12:00 · A102 · SC-01: Theory would be after its laboratory
 PASS T5 | Edit rejected: room conflict (HC-02) | FR-45, FR-46, NFR-06 / Scenario 3
-      -> HC-02: Room A101 is already occupied Modification REJECTED. The current assignment is kept.
+      -> HC-02: Room A101 is already occupied Modification REJECTED. The current assignment is kept. Valid options instead (36 in total, see Valid moves): TUE 09:00-12:00 · A101 · no warnings MON 14:00-17:00 · A102 · SC-02: Preferred session time was not used TUE 14:00-17:00 · A101 · SC-01: Theory would be after its laboratory; SC-02: Preferred session time was not used
 PASS T6 | Edit rejected: year-group conflict (HC-03) | FR-45, FR-46, NFR-06 / Scenario 4
-      -> HC-03: Year group 2 already has SENG201-T Modification REJECTED. The current assignment is kept.
+      -> HC-03: Year group 2 already has SENG201-T Modification REJECTED. The current assignment is kept. Valid options instead (36 in total, see Valid moves): TUE 09:00-12:00 · A101 · no warnings MON 14:00-17:00 · A102 · SC-02: Preferred session time was not used TUE 14:00-17:00 · A101 · SC-01: Theory would be after its laboratory; SC-02: Preferred session time was not used
 PASS T7 | Edit rejected: instructor unavailable (HC-07) | FR-45, FR-46 / Scenario 6
-      -> HC-07: Instructor Dr. Mehmet Kaya is unavailable at FRI 09:00-12:00 Modification REJECTED. The current assignment is kept.
+      -> HC-07: Instructor Dr. Mehmet Kaya is unavailable at FRI 09:00-12:00 Modification REJECTED. The current assignment is kept. Valid options instead (16 in total, see Valid moves): MON 14:00-17:00 · A102 · SC-01: Theory would be after its laboratory TUE 14:00-17:00 · A101 · SC-01: Theory would be after its laboratory WED 09:00-12:00 · A102 · SC-01: Theory would be after its laboratory
 PASS T8 | Edit rejected: mandatory fixed time (HC-08) | FR-32, FR-45, FR-46 / Scenario 7
-      -> HC-08: Mandatory fixed time is WED 13:00-16:00 Modification REJECTED. The current assignment is kept.
+      -> HC-08: Mandatory fixed time is WED 13:00-16:00 Modification REJECTED. The current assignment is kept. Valid options instead (2 in total, see Valid moves): WED 13:00-16:00 · A101 · no warnings WED 13:00-16:00 · A102 · no warnings
 PASS T9 | Edit rejected: room unavailable (HC-09) | FR-45, FR-46
-      -> HC-09: Room B202 is unavailable at FRI 09:00-11:00 Modification REJECTED. The current assignment is kept.
+      -> HC-09: Room B202 is unavailable at FRI 09:00-11:00 Modification REJECTED. The current assignment is kept. Valid options instead (33 in total, see Valid moves): THU 13:00-15:00 · B201 · no warnings THU 14:00-16:00 · B201 · no warnings THU 14:00-16:00 · B202 · no warnings
 PASS T10 | Soft constraint SC-01 only warns; answering No keeps the assignment | FR-47, NFR-06 / Scenario 8
       -> All hard constraints satisfied. SC-01: Laboratory is before theory Apply the change anyway?
 PASS T11 | Valid manual change is applied | FR-44 / Scenario 13
@@ -32,14 +34,18 @@ PASS T11 | Valid manual change is applied | FR-44 / Scenario 13
 PASS T12 | Remove a session, see it as REMOVED, assign it back manually | FR-43, FR-48, FR-49, FR-57 / Scenario 13
       -> listed as REMOVED, assigned back to TUE 15:00-17:00 A102, issues left 0
 PASS T13 | Export writes timetable.txt and timetable.csv | FR-58, FR-59
-      -> Files saved to .\build\test-output\ui (csv lines 12)
+      -> Files saved to ./build/test-output/ui (csv lines 12)
+PASS T19 | Alternative timetables are listed and one can be applied, keeping the old one to switch back | FR-23, FR-44 / version 7
+      -> 5 alternatives; applied: SENG102-L: TUE 13:00-15:00 · B201 → TUE 14:00-16:00 · B201 · SENG202-L: THU 09:00-11:00 · B203 → TUE 12:00-14:00 · B203 · SENG302-L: THU 13:00-15:00 · B202 → THU 15:00-17:00 · B202 · SENG302-T: TUE 15:00-17:00 · A102 → THU 13:00-15:00 · A102 | now row 1: SENG102-L: TUE 14:00-16:00 · B201 → TUE 13:00-15:00 · B201 · SENG202-L: TUE 12:00-14:00 · B203 → THU 09:00-11:00 · B203 · SENG302-L: THU 15:00-17:00 · B202 → THU 13:00-15:00 · B202 · SENG302-T: THU 13:00-15:00 · A102 → TUE 15:00-17:00 · A102
 PASS T14 | Insufficient capacity: sessions listed as NO_ROOM with HC-05 reason | FR-27, FR-38, FR-39, FR-43 / Scenarios 5, 10
       -> SENG101-T NO_ROOM HC-05: no classroom with capacity >= 90 ; SENG101-L NO_ROOM HC-05: no laboratory with capacity >= 90 ;
+PASS T20 | Selecting an unscheduled session shows its root cause and what would help | FR-39, NFR-09 / version 7
+      -> SENG101-T · NO_ROOM HC-05: no classroom with capacity >= 90 • Root cause: the largest classroom in rooms.csv is A101 with 80 seats, but SENG101 has 90 students. • What would help: a classroom with at least 90 seats (send a classroom request), or split the group.
 PASS T15 | Classroom request email is drafted for a NO_ROOM session and saved | FR-40, FR-50, FR-51, FR-52, FR-53, FR-54 / Scenario 11
-      -> options [SENG101-T (Year 1, 90 students, CLASSROOM, 3 h), SENG101-L (Year 1, 90 students, LABORATORY, 2 h)] | Draft saved to .\build\test-output\ui\classroom_request_SENG101.txt
+      -> options [SENG101-T (Year 1, 90 students, CLASSROOM, 3 h), SENG101-L (Year 1, 90 students, LABORATORY, 2 h)] | Draft saved to ./build/test-output/ui/classroom_request_SENG101-T.txt
       ----- generated email draft -----
       To: Student Affairs Office
-      Subject: Classroom Request – SENG101
+      Subject: Classroom Request – SENG101 (Theory)
       
       Dear Student Affairs Office,
       
@@ -65,5 +71,5 @@ PASS T16 | Mandatory fixed time that conflicts with HC-07 is reported, not force
 PASS T17 | Invalid records are reported with line numbers and the program keeps running | FR-02, FR-07, FR-08, FR-11, NFR-01 / Scenario 12
       -> Loaded courses: 5 · instructors: 6 · rooms: 6 · requests: 4 Warnings: 4 courses.csv, line 5: invalid value "three" for theory hours -> record skipped instructors.txt: course SENG202 listed for I04 was not found in courses.csv -> courses.csv takes precedence constraints.txt, line 6: course "SENG202" not found -> request ignored constraints.txt, line 7: course "SENG999" not found -> request ignored
 PASS T18 | Missing input file is reported, generation is refused, no crash | FR-06, FR-18, NFR-01 / Scenario 12
-      -> Loaded courses: 6 · instructors: 6 · rooms: 0 · requests: 4 Warnings: 1 constraints.txt, line 3: room "B202" not found -> request ignored Errors: File .\tests\data\scenarios\missing-rooms-file\rooms.csv not found | generate: Load valid courses, instructors and rooms first.
-=== UiTest result: 22 passed, 0 failed
+      -> Loaded courses: 6 · instructors: 6 · rooms: 0 · requests: 4 Warnings: 1 constraints.txt, line 3: room "B202" not found -> request ignored Errors: File ./tests/data/scenarios/missing-rooms-file/rooms.csv not found | generate: Load valid courses, instructors and rooms first.
+=== UiTest result: 25 passed, 0 failed

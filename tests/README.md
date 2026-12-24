@@ -4,7 +4,7 @@ This folder holds the tests that check whether the Department Course Timetable M
 System does what the assignment description (*Term Project – Department Course Timetable
 Management System*) and the SRS v2 (`docs/requirements/SRSv2.docx`) require.
 
-**Latest result: 51 of 51 checks passed** (CoreTest 29/29, UiTest 22/22).
+**Latest result: 66 of 66 checks passed** (CoreTest 41/41, UiTest 25/25).
 Raw output: [`results/core-test-results.txt`](results/core-test-results.txt),
 [`results/ui-test-results.txt`](results/ui-test-results.txt).
 
@@ -14,7 +14,7 @@ Raw output: [`results/core-test-results.txt`](results/core-test-results.txt),
 |---|---|
 | `src/timetable/CoreTest.java` | **Headless acceptance tests.** Load data, run the scheduler, make manual edits through `TimetableEditor`, export files and generate the classroom-request email without opening a window. Hard constraints are checked twice: by the project's own `ConstraintChecker` and by independent checks written in the test, so a bug in the checker cannot hide a violation. |
 | `src/timetable/UiTest.java` | **End-to-end Swing tests.** Opens the real `MainFrame` and uses it the way a coordinator would. It presses buttons, selects table rows, fills the Day / Start hour / Room dialogs, answers Yes/No dialogs, and reads what the window shows (dialog texts, calendar cells, tables, saved files). |
-| `data/scenarios/` | Copies of `data/` with **exactly one deliberate change each**, used for the negative scenarios (see below). The real `data/` folder is never modified. |
+| `data/scenarios/` | Copies of `data/` with **exactly one deliberate change each**, plus three small purpose-built datasets for the search (see below). The real `data/` folder is never modified. |
 | `results/` | Output of the latest run, plus screenshots of the window captured during UiTest. |
 | `run-tests.ps1`, `run-tests.sh` | Compile the application and the tests together, run both suites, and save the results. |
 
@@ -43,6 +43,16 @@ passes.
 | `fixed-time-conflict` | `constraints.txt`: SENG301-T fixed time **FRI 13:00-16:00** instead of WED; the instructor is unavailable on Friday | A mandatory request that conflicts with a hard constraint is reported, not forced |
 | `invalid-input` | `courses.csv` line 5: theory hours **"three"**; `constraints.txt`: extra request for the unknown course **SENG999** | Invalid records are skipped with file name, line number and reason |
 | `missing-rooms-file` | `rooms.csv` **deleted** | A missing file is reported and generation is refused without a crash |
+| `headerless-csv` | `courses.csv` and `rooms.csv` **without their header line** | The first record is kept (BUG-03) |
+| `missing-instructors-file` | `instructors.txt` **deleted** | The missing file is reported once as the root cause, not once per course (BUG-04) |
+
+Purpose-built datasets (not copies of `data/`):
+
+| Folder | Content | Used to show |
+|---|---|---|
+| `greedy-trap` | Two 4-hour Year 1 courses; one instructor is free only on Monday 10:00–14:00 | First-fit puts the other course on Monday morning and cannot place this one; backtracking moves it and places both |
+| `overbooked-day` | Three 3-hour Year 1 courses whose instructors are all free only on Monday (9 hours in an 8-hour day) | The search proves that at most 2 of 3 fit and explains the real conflict |
+| `forced-unique` | One 8-hour session, instructor free only on Monday, one classroom | Only one timetable exists, so no alternative is shown |
 
 ## Coverage of the assignment's suggested test scenarios (Section 9)
 
@@ -56,7 +66,7 @@ passes.
 | 6 | Instructor unavailability | C15, T7 | PASS |
 | 7 | Mandatory fixed-time request | C03, C16, C27, T2, T8, T16 | PASS |
 | 8 | Laboratory after theory | C07, C19, T10 | PASS |
-| 9 | Alternative time slot / room selection | C09, T2b | PASS |
+| 9 | Alternative time slot / room selection | C09, T2b, C35, C38, C41, T4b, T19 | PASS |
 | 10 | Classroom shortage (NO_ROOM) | C24, T14 | PASS |
 | 11 | Classroom request email | C25, C26, T15 | PASS |
 | 12 | Invalid input data / missing file | C28, C29, T17, T18 | PASS |
@@ -91,9 +101,9 @@ passes.
 | FR-18, FR-21, FR-26 – generate the weekly timetable | C02, T2, C29/T18 (refused without valid data) |
 | FR-19, FR-32 – fixed-time sessions first and at their fixed time | C03, T2, C16, T8 |
 | FR-22, NFR-05 – no assignment violates a hard constraint | C04, C05 |
-| FR-23 – try alternative slots and rooms | C09, T2b |
+| FR-23 – try alternative slots and rooms | C09, T2b, C35, C38, C41, T4b, T19 |
 | FR-25 – prefer slots without soft warnings | C07 |
-| FR-27, FR-38, FR-39 – unscheduled sessions with NO_ROOM / CONSTRAINT and a reason code | C24, C27, T14, T16 |
+| FR-27, FR-38, FR-39 – unscheduled sessions with NO_ROOM / CONSTRAINT and a reason code | C24, C27, T14, T16, C36, C37, T20 |
 | FR-28 – generation log and summary | T2, T2b |
 | FR-30 – deterministic result | C08 |
 | FR-31, FR-33 – mandatory and preferred special requests | C06 |
@@ -105,7 +115,7 @@ passes.
 | FR-45, FR-46, NFR-06 – reject an invalid manual change and keep the assignment | C10–C18, T4–T9 |
 | FR-47 – soft warnings need confirmation | C19, C20, T10 |
 | FR-48, FR-49 – remove an assignment, assign an unscheduled session | C22, T12 |
-| FR-51, FR-52, FR-53, FR-54 – email draft content, suggested time, save | C25, C26, T15 |
+| FR-51, FR-52, FR-53, FR-54 – email draft content, suggested time, save | C25, C26, T15, C30, C31 |
 | FR-58, FR-59 – export timetable.txt and timetable.csv | C23, T13 |
 | FR-60, FR-62, NFR-02 – Swing interface with navigation and feedback dialogs | T0, T1 and every UiTest dialog |
 | NFR-01 – no termination on bad or missing input | C28, C29, T17, T18 |
@@ -115,6 +125,26 @@ passes.
 Not covered automatically: FR-10 (duplicate identifiers), FR-12 (reload clears the timetable),
 FR-55 (message when there is no NO_ROOM session) and NFR-03 (performance, no numeric target
 in the SRS).
+
+## Checks added with the backtracking update
+
+| Check | What it shows |
+|---|---|
+| C30 | Theory and lab classroom requests of one course go to separate files (`classroom_request_SENG101-T.txt`, `..._SENG101-L.txt`) |
+| C31 | The suggested times for the theory and lab of one course do not overlap, and the lab comes after the theory |
+| C32 | CSV files without a header line keep their first record |
+| C33 | A missing `instructors.txt` gives one root-cause message instead of one per course |
+| C34 | With no conflict the search keeps the first-fit result (sample data unchanged) |
+| C35 | `greedy-trap`: first-fit places 1 of 2 sessions, backtracking places both, with no hard-constraint violation |
+| C36 | `overbooked-day`: the search proves that no timetable places more than 2 of 3 and explains the conflict |
+| C37 | Unscheduled sessions carry a root cause and what would help |
+| C38 | Sample data: 5 alternative timetables, each valid (independent checks), distinct, ranked by soft warnings and the same on every run |
+| C39 | `forced-unique`: no alternative is shown, and the summary says the search was exhaustive |
+| C40 | Applying an alternative works and the previous timetable stays in the list |
+| C41 | Every listed valid move of a session passes all hard constraints |
+| T4b | A rejected manual edit lists valid options in the dialog |
+| T19 | The Alternative timetables screen lists 5 alternatives; applying one changes the timetable and keeps 5 in the list |
+| T20 | Selecting an unscheduled session shows its root cause and what would help |
 
 ## Manual check with the mouse
 

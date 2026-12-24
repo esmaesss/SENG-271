@@ -1,4 +1,4 @@
-﻿=== CoreTest — headless acceptance tests (project root: .)
+=== CoreTest — headless acceptance tests (project root: .)
 PASS C01 | Input files are loaded and counted | FR-01, FR-03, FR-04, FR-05, FR-09
       -> courses=6 instructors=6 rooms=6 requests=5 warnings=0
 PASS C02 | Every session of the sample data is scheduled | FR-14, FR-18, FR-21, FR-26 / Scenario 1
@@ -44,11 +44,11 @@ PASS C21 | Valid manual change is applied | FR-44 / Scenario 13
 PASS C22 | Assignment can be removed and an unscheduled session assigned manually | FR-48, FR-49 / Scenario 13
       -> removed as REMOVED, re-assigned to TUE 15:00-17:00
 PASS C23 | Timetable is exported to TXT (weekly grid per year) and CSV | FR-58, FR-59
-      -> timetable.txt 8216 chars, timetable.csv 12 lines
+      -> timetable.txt 8193 chars, timetable.csv 12 lines
 PASS C24 | Insufficient capacity leaves the session unscheduled as NO_ROOM | HC-05, FR-27, FR-38, FR-39 / Scenarios 5, 10
       -> [SENG101-T NO_ROOM HC-05: no classroom with capacity >= 90, SENG101-L NO_ROOM HC-05: no laboratory with capacity >= 90]
 PASS C25 | Classroom request email is generated and saved | FR-50, FR-51, FR-52, FR-53, FR-54 / Scenario 11
-      -> suggested MON 09:00-12:00, saved build\test-output\core\classroom_request_SENG101.txt
+      -> suggested MON 09:00-12:00, saved build/test-output/core/classroom_request_SENG101-T.txt
 PASS C26 | Suggested time keeps instructor and year group free | FR-52, HC-01, HC-03, HC-07
       -> suggestion MON 09:00-12:00
 PASS C27 | Mandatory request conflicting with a hard constraint is reported, not forced | FR-36, HC-07, HC-08 / Scenario 7
@@ -56,5 +56,29 @@ PASS C27 | Mandatory request conflicting with a hard constraint is reported, not
 PASS C28 | Invalid records are skipped with file name, line number and reason | FR-02, FR-07, FR-08, FR-11, NFR-01 / Scenario 12
       -> [courses.csv, line 5: invalid value "three" for theory hours -> record skipped, instructors.txt: course SENG202 listed for I04 was not found in courses.csv -> courses.csv takes precedence, constraints.txt, line 6: course "SENG202" not found -> request ignored, constraints.txt, line 7: course "SENG999" not found -> request ignored]
 PASS C29 | A missing input file is reported and generation does not run | FR-06, FR-18, NFR-01 / Scenario 12
-      -> [File .\tests\data\scenarios\missing-rooms-file\rooms.csv not found]
-=== CoreTest result: 29 passed, 0 failed
+      -> [File ./tests/data/scenarios/missing-rooms-file/rooms.csv not found]
+PASS C30 | Theory and lab classroom requests of one course are saved to separate files | FR-54 / BUG-01
+      -> classroom_request_SENG101-T.txt and classroom_request_SENG101-L.txt
+PASS C31 | Suggested times for the theory and lab of one course do not overlap | FR-52, HC-01, HC-03 / BUG-02
+      -> SENG101-T MON 09:00-12:00, SENG101-L TUE 09:00-11:00
+PASS C32 | CSV files without a header line keep their first record | FR-01, FR-03 / BUG-03
+      -> courses=6 rooms=6 warnings=[]
+PASS C33 | A missing instructors.txt is reported once as the root cause, not once per course | FR-06, NFR-01 / BUG-04
+      -> [File ./tests/data/scenarios/missing-instructors-file/instructors.txt not found] [courses.csv: 6 course record(s) skipped because no instructors were loaded (root cause: instructors.txt is missing or has no valid records), constraints.txt: 5 request(s) ignored because no courses were loaded (root cause: instructors.txt is missing or has no valid records)]
+PASS C34 | With no conflict the search keeps the greedy result (no backtracking needed) | FR-30, FR-21
+      -> greedy 11, search 11, nodes 11
+PASS C35 | Backtracking places a session that the greedy order cannot place | FR-22, FR-23 / greedy-trap
+      -> greedy alone 1/2, backtracking 2/2: [ALG101-T@TUE 09:00-13:00@A101, NET101-T@MON 10:00-14:00@A101]
+PASS C36 | When no complete timetable exists, the search proves it and explains the real conflict | FR-27, FR-38, NFR-09 / overbooked-day
+      -> HC-03: every possible time clashes with other sessions (year group 1: MAT101-T, PHY101-T) | [Root cause: CHE101-T fits in an empty timetable (6 possible times), but other sessions take every one of them., Year group 1 is busy at 6 of them (MAT101-T, PHY101-T)., Backtracking checked every arrangement: no timetable places more than 2 of the 3 sessions that can be arranged, so moving other sessions cannot fix this., What would help: relax one of the constraints above, for example a fixed time or the instructor's availability.]
+PASS C37 | Unscheduled sessions carry a root cause and what would help | FR-39, NFR-09
+      -> Root cause: constraints.txt requires SENG301-T at FRI 13:00-16:00 (MANDATORY), but instructors.txt marks Dr. Mehmet Kaya unavailable then (unavailable: FRI 09:00-17:00). | Root cause: the largest classroom in rooms.csv is A101 with 80 seats, but SENG101 has 90 students.
+PASS C38 | Alternative timetables are offered when they exist: valid, distinct, ranked, deterministic | FR-23, FR-30, HC-01..HC-09
+      -> 5 alternatives, soft scores [0, 0, 0, 0, 0]; first: [SENG102-L: TUE 13:00-15:00 · B201 → TUE 14:00-16:00 · B201, SENG302-L: THU 13:00-15:00 · B202 → THU 15:00-17:00 · B202, SENG302-T: TUE 15:00-17:00 · A102 → THU 13:00-15:00 · A102]
+PASS C39 | No alternative is shown when the timetable is forced | FR-23 / forced-unique
+      -> No alternative: the search checked every arrangement and no other choice of times satisfies every hard constraint.
+PASS C40 | An alternative can be applied, and the previous timetable stays available to switch back | FR-44, NFR-06
+      -> applied [SENG102-L: TUE 13:00-15:00 · B201 → TUE 14:00-16:00 · B201, SENG302-L: THU 13:00-15:00 · B202 → THU 15:00-17:00 · B202, SENG302-T: TUE 15:00-17:00 · A102 → THU 13:00-15:00 · A102]; previous timetable in list: true
+PASS C41 | Valid moves for one session are listed, all within the hard constraints | FR-23, FR-44
+      -> 66 valid moves for SENG202-L, first: TUE 12:00-14:00 · B201 · no warnings
+=== CoreTest result: 41 passed, 0 failed
