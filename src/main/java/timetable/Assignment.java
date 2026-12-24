@@ -1,8 +1,5 @@
 package timetable;
 
-import java.time.DayOfWeek;
-import java.util.*;
-
 final class Assignment {
     final Session session;
     final TimeSlot slot;

@@ -1,8 +1,5 @@
 package timetable;
 
-import java.time.DayOfWeek;
-import java.util.*;
-
 final class SpecialRequest {
     final RequestType type;
     final String target;

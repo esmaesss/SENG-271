@@ -1,6 +1,5 @@
 package timetable;
 
-import java.time.DayOfWeek;
 import java.util.*;
 
 final class Room {
