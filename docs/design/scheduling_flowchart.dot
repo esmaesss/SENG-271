@@ -1,14 +1,69 @@
+// Scheduling flowchart after the backtracking update (Scheduler.generate()).
+// Render: dot -Tpng scheduling_flowchart.dot -o scheduling_flowchart.png   and   dot -Tsvg ... -o scheduling_flowchart.svg
 digraph Scheduling {
-  rankdir=TB; node [shape=box, style="rounded,filled", fillcolor="#edf3ff", color="#7294cf", fontname="Arial"];
-  start [shape=oval,label="Start / data loaded"]; fixed [label="Identify mandatory fixed-time sessions"];
-  fixedloop [shape=diamond,label="More fixed sessions?"]; fixedcheck [label="Check slot + room against hard constraints"];
-  remain [label="Sort remaining sessions: students desc, course code, theory before lab"];
-  next [shape=diamond,label="More unscheduled sessions?"]; slots [label="Generate candidate slots (soft-clean first)"];
-  slot [shape=diamond,label="More candidate slots?"]; room [label="Try suitable rooms (best-fit capacity)"];
-  valid [shape=diamond,label="All hard constraints pass?"]; assign [label="Record assignment + soft warnings"];
-  fail [label="Record NO_ROOM or CONSTRAINT + reason"];
-  finish [shape=oval,label="Generate report and finish"];
-  start->fixed->fixedloop; fixedloop->fixedcheck [label="yes"]; fixedcheck->fixedloop; fixedloop->remain [label="no"];
-  remain->next; next->slots [label="yes"]; slots->slot; slot->room [label="yes"]; room->valid; valid->assign [label="yes"]; valid->room [label="no / next room"];
-  room->slot [label="no suitable room"] ; slot->fail [label="no"] ; assign->next; fail->next; next->finish [label="no"];
+  rankdir=TB; nodesep=0.4; ranksep=0.42;
+  graph [fontname="Arial", fontsize=12, labelloc=t, label=<<b>SENG 271 · Scheduling flowchart (backtracking update)</b>>];
+  node [shape=box, style="rounded,filled", fillcolor="#edf3ff", color="#7294cf", fontname="Arial", fontsize=10];
+  edge [fontname="Arial", fontsize=9, color="#64748b", fontcolor="#475569"];
+
+  start   [shape=oval, fillcolor="#dcfce7", color="#16a34a", label="Start: data loaded (DataStore.isReady)"];
+  build   [label="Create theory and laboratory sessions"];
+  order   [label="Processing order: mandatory fixed-time sessions (by id),\nthen students desc, course code, theory before lab"];
+  prep    [label="prepare(s) for every session: suitable rooms (type, capacity, MR-01)\nand candidate times that pass HC-04, HC-07, HC-08, HC-09\nin an EMPTY timetable"];
+  ever    [shape=diamond, label="Any room and\ntime that can\never fit?"];
+  early   [fillcolor="#fee2e2", color="#dc2626", label="Explain now (root cause in the input data):\nNO_ROOM HC-05 / HC-06 / MR-01, or\nCONSTRAINT HC-07 / HC-08, NO_ROOM HC-09\n→ left out of the search"];
+
+  subgraph cluster_search { label=<<b>Backtracking search · dfs(i, unplaced)</b>>; style="rounded,filled"; fillcolor="#fffbeb"; color="#f3c969";
+    leafq  [shape=diamond, label="All sessions\ndecided?"];
+    bound  [shape=diamond, label="Forward checking:\nunplaced + sessions with no\noption left ≥ best so far?"];
+    opts   [label="Options of session i in the current state:\nfixed / preferred time first, slots without soft warnings first,\npreferred room, then smallest room; HC-01, HC-02, HC-03 checked"];
+    nextopt[shape=diamond, label="Next option\navailable?"];
+    place  [label="Place option (count a node)\nrecurse with dfs(i + 1)\nthen undo the placement"];
+    limit  [shape=diamond, label="Node limit\n200,000 reached?"];
+    skip   [label="Leave session i unplaced:\ndfs(i + 1, unplaced + 1)"];
+    record [label="Record leaf if it places more sessions\n(the first leaf = the classic greedy pass)"];
+    zero   [shape=diamond, label="Back in the caller:\nall sessions placed?"];
+    ret    [label="Cut this branch: return to the\nprevious session (backtrack)"];
+  }
+
+  install [label="Install the best arrangement (most sessions placed)\nsearchComplete = limit not reached"];
+  explain [fillcolor="#fee2e2", color="#dc2626", label="explainBlocked(s) for each unplaced session:\nwhich sessions take every possible time (year group,\ninstructor, rooms), proof message if the search was complete,\nwhat would help → NO_ROOM or CONSTRAINT"];
+  log     [label="Replay in processing order → activity log:\n[OK]/[WARN] with rejected attempts, \"rearranged by backtracking\",\n[FAIL] with reason, soft warnings SC-01..SC-03, [SEARCH] summary"];
+
+  subgraph cluster_alt { label=<<b>Alternative timetables · findAlternatives()</b>>; style="rounded,filled"; fillcolor="#f0fdf4"; color="#86efac";
+    pass0  [label="Pass 0: normal order, look for 1 timetable\nwith different session times (10,000 nodes)"];
+    none   [shape=diamond, label="Pass 0 finished\nwithout finding one?"];
+    proof  [label="\"No alternative\": the timetable is the only\nvalid choice of times → show none"];
+    passes [label="One pass per session forced off its current time,\nthen 4 shuffled passes with fixed seeds"];
+    rank   [label="Keep up to 5: most sessions placed, fewest soft warnings,\nmost different from the current one; compute differences"];
+  }
+
+  finish [shape=oval, fillcolor="#dcfce7", color="#16a34a", label="Report: timetable, problems with root causes,\nwarnings, alternatives summary, Summary line"];
+  ui     [shape=note, fillcolor="#f8fafc", color="#94a3b8", label="UI afterwards: Why panel · Valid moves ·\napply an alternative (previous one kept) ·\nclassroom request for NO_ROOM with joint time suggestions"];
+
+  start -> build -> order -> prep -> ever;
+  ever -> early [label="no"];
+  ever -> leafq [label="yes (searchable)"];
+  leafq -> record [label="yes"];
+  leafq -> bound [label="no"];
+  bound -> ret [label="yes", style=dashed];
+  ret -> zero [style=dashed];
+  bound -> opts [label="no"];
+  opts -> nextopt;
+  nextopt -> limit [label="yes"];
+  limit -> place [label="no"];
+  limit -> install [label="yes: stop, keep best"];
+  place -> zero;
+  zero -> install [label="yes: done"];
+  zero -> nextopt [label="no: backtrack"];
+  nextopt -> skip [label="no"];
+  skip -> leafq [label="next session"];
+  record -> zero [label="return"];
+  early -> install [style=dotted, label="listed with\nthe report"];
+  install -> explain -> log -> pass0 -> none;
+  none -> proof [label="yes"];
+  none -> passes [label="no"];
+  passes -> rank;
+  proof -> finish; rank -> finish;
+  finish -> ui [style=dashed, arrowhead=none];
 }

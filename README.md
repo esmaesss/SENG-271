@@ -196,6 +196,9 @@ A node limit (200,000) keeps generation fast and deterministic.
 Every candidate passes the same `ConstraintChecker` that later validates manual edits, so automatic
 and manual changes follow identical rules.
 
+The full design, with the class diagram and the detailed flowchart, is in
+[`docs/design/SDD-v3-Backtracking-Design-Update.md`](docs/design/SDD-v3-Backtracking-Design-Update.md).
+
 **Alternatives.** A second search looks for other complete timetables: one pass in the normal
 order, one pass per session that must leave its current time, and a few shuffled passes with fixed
 seeds. Up to five timetables with different session times are kept, ranked by the number of soft

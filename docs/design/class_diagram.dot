@@ -1,8 +1,96 @@
+// Class diagram of the Department Course Timetable Management System (code after the backtracking update).
+// Render: dot -Tpng class_diagram.dot -o class_diagram.png   and   dot -Tsvg class_diagram.dot -o class_diagram.svg
 digraph SENG271 {
-  rankdir=LR; graph [fontname="Arial", bgcolor="white"]; node [shape=box, style="rounded,filled", fontname="Arial", fillcolor="#eaf0fb", color="#8ba2c8"]; edge [fontname="Arial", color="#64748b"];
-  Main -> MainFrame; MainFrame -> DataLoader; MainFrame -> Scheduler; MainFrame -> TimetablePrinter; MainFrame -> EmailDraftGenerator; MainFrame -> TimetableEditor;
-  DataLoader -> DataStore; DataStore -> Course; DataStore -> Instructor; DataStore -> Room; DataStore -> SpecialRequest;
-  Course -> Session; Session -> TimeSlot [style=dashed]; Timetable -> Assignment; Assignment -> Session; Assignment -> Room; Assignment -> TimeSlot;
-  Scheduler -> ConstraintChecker; Scheduler -> Timetable; Scheduler -> SchedulingReport; ConstraintChecker -> Violation; TimetableEditor -> ConstraintChecker; TimetableEditor -> Timetable;
+  rankdir=TB; newrank=true; compound=true; nodesep=0.35; ranksep=0.75;
+  graph [fontname="Arial", fontsize=12, bgcolor="white", labelloc=t, label=<<b>SENG 271 · Class diagram (backtracking update)</b>>];
+  node  [shape=plain, fontname="Arial", fontsize=10];
+  edge  [fontname="Arial", fontsize=8,  color="#64748b", fontcolor="#475569", arrowsize=0.7];
+
+  subgraph cluster_ui { label=<<b>UI</b>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#cbd5e1";
+    Main [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Main</b></td></tr><tr><td align="left" balign="left">+ main(args)</td></tr></table>>];
+    MainFrame [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>MainFrame</b> (JFrame)</td></tr>
+      <tr><td align="left" balign="left">screens: Overview, Load, Generate, Weekly timetable,<br/>Unscheduled &amp; warnings (Why panel),<br/><b>Alternative timetables</b>, Edit, Classroom request, Export</td></tr>
+      <tr><td align="left" balign="left">- generate() · editSelected() · removeSelected()<br/>- showWhy() · showValidMoves() · movesHint()<br/>- refreshAlternatives() · previewAlternative()<br/>- applyAlternative() · createRequest() · saveFiles()</td></tr></table>>];
+  }
+
+  subgraph cluster_input { label=<<b>Input</b>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#cbd5e1";
+    DataLoader [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>DataLoader</b></td></tr>
+      <tr><td align="left" balign="left">+ loadAll(dir, store): LoadSummary<br/>- looksLikeHeader(...)  <i>header detection</i><br/>- grouped root-cause warnings</td></tr></table>>];
+    DataStore [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>DataStore</b></td></tr>
+      <tr><td align="left" balign="left">courses · instructors · rooms<br/>requests · warnings</td></tr>
+      <tr><td align="left" balign="left">+ buildSessions() · isReady()<br/>+ requestFor(target, type)</td></tr></table>>];
+  }
+
+  subgraph cluster_domain { label=<<b>Domain</b>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#cbd5e1";
+    Course [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Course</b></td></tr><tr><td align="left" balign="left">code · year · instructorId<br/>theoryHours · labHours · students<br/>+ createSessions()</td></tr></table>>];
+    Instructor [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Instructor</b></td></tr><tr><td align="left" balign="left">unavailable · preferred<br/>+ isUnavailable(slot) · prefers(slot)</td></tr></table>>];
+    Room [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Room</b></td></tr><tr><td align="left" balign="left">id · type · capacity · unavailable<br/>+ isSuitableFor(session)</td></tr></table>>];
+    SpecialRequest [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>SpecialRequest</b></td></tr><tr><td align="left" balign="left">type · target · priority · value</td></tr></table>>];
+    Session [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Session</b></td></tr><tr><td align="left" balign="left">type (THEORY / LABORATORY)<br/>duration · requiredRoomType<br/>+ id()  e.g. SENG101-T</td></tr></table>>];
+    TimeSlot [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>TimeSlot</b></td></tr><tr><td align="left" balign="left">day · startHour · duration<br/>+ overlaps() · parse()</td></tr></table>>];
+    Assignment [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Assignment</b></td></tr><tr><td align="left" balign="left">session · slot · room</td></tr></table>>];
+    Timetable [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>Timetable</b></td></tr><tr><td align="left" balign="left">+ add() · remove() · find(id) · byYear(y)</td></tr></table>>];
+    Enums [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#f1f5f9" color="#94a3b8">
+      <tr><td><b>Enums</b></td></tr><tr><td align="left" balign="left">SessionType · RoomType · RequestType<br/>Priority · ProblemType (NO_ROOM, CONSTRAINT, REMOVED)</td></tr></table>>];
+  }
+
+  subgraph cluster_sched { label=<<b>Scheduling</b>>; style="rounded,filled"; fillcolor="#fffbeb"; color="#f3c969";
+    Scheduler [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>Scheduler</b></td></tr>
+      <tr><td align="left" balign="left">NODE_LIMIT = 200,000<br/>ALTERNATIVE_NODE_LIMIT = 10,000 · MAX_ALTERNATIVES = 5</td></tr>
+      <tr><td align="left" balign="left">+ generate(): SchedulingReport<br/>- prepare(s)  <i>rooms and times that can ever fit</i><br/>- dfs(i, unplaced)  <i>branch and bound + forward checking</i><br/>- explainImpossible(s) · explainBlocked(s) · noSuitableRoom(s)<br/>- findAlternatives() · alternativePass(...)<br/>+ alternatives() · alternativesSummary()<br/>+ applyAlternative(alt) · validMoves(a): List&lt;Move&gt;<br/>+ suggestSlot(s) · suggestSlots(sessions)  <i>joint</i></td></tr></table>>];
+    Move [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>Scheduler.Move</b> (record)</td></tr><tr><td align="left" balign="left">slot · room · softWarnings</td></tr></table>>];
+    AlternativeTimetable [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>AlternativeTimetable</b>  <i>new</i></td></tr>
+      <tr><td align="left" balign="left">assignments · softWarnings · differences</td></tr>
+      <tr><td align="left" balign="left">+ softScore() · compareWith(current)</td></tr></table>>];
+    ConstraintChecker [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>ConstraintChecker</b></td></tr>
+      <tr><td align="left" balign="left">+ checkHard(s, slot, room, ignored)  <i>HC-01..HC-09, MR-01</i><br/>+ checkSoft(s, slot, ignored)  <i>SC-01..SC-03</i><br/>+ timetableSoftWarnings()  <i>soft score</i></td></tr></table>>];
+    SchedulingReport [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>SchedulingReport</b></td></tr>
+      <tr><td align="left" balign="left">problems · warnings · log<br/>greedyPlaced · searchPlaced · searchNodes<br/>searchComplete</td></tr></table>>];
+    SchedulingProblem [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>SchedulingProblem</b></td></tr>
+      <tr><td align="left" balign="left">session · type · reason<br/><b>details</b>  <i>root cause, facts, what would help</i><br/>+ explanation()</td></tr></table>>];
+    Violation [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>Violation</b></td></tr><tr><td align="left" balign="left">code · message</td></tr></table>>];
+    TimetableEditor [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#fef3c7" color="#d4a43a">
+      <tr><td><b>TimetableEditor</b></td></tr><tr><td align="left" balign="left">+ validateChange() · applyChange()<br/>+ removeAssignment() · assignUnscheduled()</td></tr></table>>];
+  }
+
+  subgraph cluster_out { label=<<b>Output</b>>; style="rounded,filled"; fillcolor="#f8fafc"; color="#cbd5e1";
+    TimetablePrinter [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>TimetablePrinter</b></td></tr><tr><td align="left" balign="left">+ save(): timetable.txt, timetable.csv</td></tr></table>>];
+    EmailDraftGenerator [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="4" bgcolor="#eaf0fb" color="#8ba2c8">
+      <tr><td><b>EmailDraftGenerator</b></td></tr><tr><td align="left" balign="left">+ generateDraft(problem, slot)<br/>+ saveDraft(): classroom_request_&lt;session id&gt;.txt</td></tr></table>>];
+  }
+
+  Main -> MainFrame [label="creates"];
+  MainFrame -> DataLoader; MainFrame -> Scheduler; MainFrame -> TimetableEditor; MainFrame -> TimetablePrinter; MainFrame -> EmailDraftGenerator;
+  DataLoader -> DataStore [label="fills"];
+  DataStore -> Course; DataStore -> Instructor; DataStore -> Room; DataStore -> SpecialRequest;
+  Course -> Session [label="creates 1..2"]; Session -> Course [style=dashed, arrowhead=none];
+  Timetable -> Assignment [label="0..*"]; Assignment -> Session; Assignment -> Room; Assignment -> TimeSlot;
+  Scheduler -> ConstraintChecker [label="uses"]; Scheduler -> Timetable [label="fills"]; Scheduler -> SchedulingReport [label="writes"];
+  Scheduler -> AlternativeTimetable [label="finds 0..5"]; Scheduler -> Move [label="returns"];
+  AlternativeTimetable -> Assignment [label="1..*"];
+  SchedulingReport -> SchedulingProblem [label="0..*"]; SchedulingProblem -> Session;
+  ConstraintChecker -> Violation [label="returns"]; ConstraintChecker -> DataStore [style=dashed, label="reads"];
+  TimetableEditor -> ConstraintChecker; TimetableEditor -> Timetable;
   TimetablePrinter -> Timetable; TimetablePrinter -> SchedulingReport;
+  EmailDraftGenerator -> SchedulingProblem [style=dashed];
 }

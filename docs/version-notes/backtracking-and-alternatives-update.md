@@ -40,7 +40,8 @@
 
 - [ ] No change to the class diagram or flowchart
 - [x] Changed: the scheduling flowchart (backtracking loop, alternative search) and the class diagram
-  (`AlternativeTimetable`) → SDD should be updated
+  (`AlternativeTimetable`) → updated in `docs/design/SDD-v3-Backtracking-Design-Update.md`
+  (`class_diagram.dot`, `scheduling_flowchart.dot`, rendered to PNG and SVG)
 
 ## Test results
 
