@@ -669,8 +669,10 @@ final class Scheduler {
 
     /** Options tried before the chosen one that broke a hard constraint, counted like the original greedy pass. */
     private int rejectedBefore(Session s, Assignment chosen) {
+        int warningsBefore = report.warnings.size();
         List<TimeSlot> base = baseCandidates(s);
-        report.warnings.removeIf(w -> w.startsWith("HC-08: " + s.id() + " ") || w.startsWith("HC-08: invalid fixed time for " + s.id() + " "));
+        // baseCandidates already reported any HC-08 input problem during preparation; drop the repeated copy.
+        while (report.warnings.size() > warningsBefore) report.warnings.remove(report.warnings.size() - 1);
         List<TimeSlot> clean = new ArrayList<>(), soft = new ArrayList<>();
         for (TimeSlot t : base) (checker.checkSoft(s, t).isEmpty() ? clean : soft).add(t);
         clean.addAll(soft);
