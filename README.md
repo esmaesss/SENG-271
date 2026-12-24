@@ -23,6 +23,7 @@
 </p>
 
 <p>
+  <a href="#demo-video"><strong>Demo video</strong></a> &nbsp;·&nbsp;
   <a href="#getting-started"><strong>Getting started</strong></a> &nbsp;·&nbsp;
   <a href="#screenshots"><strong>Screenshots</strong></a> &nbsp;·&nbsp;
   <a href="#how-scheduling-works"><strong>How it works</strong></a> &nbsp;·&nbsp;
@@ -37,6 +38,20 @@
 </div>
 
 <br>
+
+## Demo video
+
+[![Demo video: the working application in under 4 minutes](docs/demo/demo-video-poster.png)](docs/demo/demo-video.mp4)
+
+**[Watch the demo video (3 min 49 s, MP4)](docs/demo/demo-video.mp4)** · recorded from the real application,
+with English captions and no narration. It shows, in order:
+
+1. Loading the four input files
+2. Automatic timetable generation, the activity log and a case that only backtracking can solve
+3. Constraint checking: rejected edits with their rule code (HC-01, HC-07) and the suggested valid moves
+4. Manual modification: a soft-warning confirmation, a valid move, removing and re-assigning a session
+5. Alternative timetables: preview and apply
+6. Unscheduled sessions with their root cause and the classroom request email (`capacity-90` scenario)
 
 ## Highlights
 
