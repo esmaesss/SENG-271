@@ -1,0 +1,3 @@
+# id | name | assigned courses | unavailable | preferred
+I01 | Dr. Deniz Acar | ALG101 | - | -
+I02 | Dr. Elif Kurt | NET101 | MON 09:00-10:00;MON 14:00-17:00;TUE;WED;THU;FRI | -

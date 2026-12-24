@@ -1,0 +1,2 @@
+# id | name | assigned courses | unavailable | preferred
+I01 | Dr. Deniz Acar | SEM401 | ONLY MON | -

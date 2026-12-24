@@ -1,0 +1,4 @@
+# id | name | assigned courses | unavailable | preferred
+I01 | Dr. Deniz Acar | MAT101 | ONLY MON | -
+I02 | Dr. Elif Kurt | PHY101 | ONLY MON | -
+I03 | Dr. Mert Sahin | CHE101 | ONLY MON | -

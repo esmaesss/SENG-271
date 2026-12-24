@@ -204,6 +204,89 @@ public final class CoreTest {
                         && !noInstructors.store.isReady(),
                 noInstructors.summary.errors() + " " + niw);
 
+        // ---------------------------------------------------------------- backtracking search (version 7)
+        check("C34", "With no conflict the search keeps the greedy result (no backtracking needed)", "FR-30, FR-21",
+                sample.report.greedyPlaced == 11 && sample.report.searchPlaced == 11 && sample.report.log.stream().noneMatch(l -> l.contains("backtracking;")),
+                "greedy " + sample.report.greedyPlaced + ", search " + sample.report.searchPlaced + ", nodes " + sample.report.searchNodes);
+
+        Run trap = run(scenario("greedy-trap"));
+        List<String> trapHard = independentHardConstraintCheck(trap);
+        check("C35", "Backtracking places a session that the greedy order cannot place", "FR-22, FR-23 / greedy-trap",
+                trap.report.greedyPlaced == 1 && trap.timetable.all().size() == 2 && trap.report.problems.isEmpty() && trapHard.isEmpty()
+                        && trap.timetable.find("NET101-T").slot.toString().equals("MON 10:00-14:00")
+                        && trap.report.log.stream().anyMatch(l -> l.startsWith("[OK] ALG101-T") && l.contains("rearranged by backtracking")),
+                "greedy alone " + trap.report.greedyPlaced + "/2, backtracking " + trap.timetable.all().size() + "/2: " + describe(trap.timetable));
+
+        Run over = run(scenario("overbooked-day"));
+        SchedulingProblem che = over.report.find("CHE101-T");
+        check("C36", "When no complete timetable exists, the search proves it and explains the real conflict", "FR-27, FR-38, NFR-09 / overbooked-day",
+                over.timetable.all().size() == 2 && over.report.searchComplete && che != null && che.type == ProblemType.CONSTRAINT
+                        && che.reason.startsWith("HC-03: every possible time clashes with other sessions (year group 1: MAT101-T, PHY101-T)")
+                        && che.details.stream().anyMatch(d -> d.startsWith("Backtracking checked every arrangement: no timetable places more than 2 of the 3"))
+                        && independentHardConstraintCheck(over).isEmpty(),
+                che == null ? "CHE101-T scheduled" : che.reason + " | " + che.details);
+
+        // ---------------------------------------------------------------- root-cause explanations (version 7)
+        SchedulingProblem fixedProblem = fixed.report.find("SENG301-T");
+        SchedulingProblem capProblem = cap.report.find("SENG101-T");
+        check("C37", "Unscheduled sessions carry a root cause and what would help", "FR-39, NFR-09",
+                fixedProblem.details.stream().anyMatch(d -> d.startsWith("Root cause: constraints.txt requires SENG301-T at FRI 13:00-16:00 (MANDATORY), but instructors.txt marks Dr. Mehmet Kaya unavailable"))
+                        && capProblem.details.stream().anyMatch(d -> d.contains("largest classroom in rooms.csv is A101 with 80 seats"))
+                        && capProblem.details.stream().anyMatch(d -> d.startsWith("What would help:")),
+                fixedProblem.details.get(0) + " | " + capProblem.details.get(0));
+
+        // ---------------------------------------------------------------- alternative timetables (version 7)
+        List<AlternativeTimetable> alts = sample.scheduler.alternatives();
+        Run sampleAgain = run(root.resolve("data"));
+        List<String> altProblems = new ArrayList<>();
+        Set<String> times = new HashSet<>();
+        times.add(timesOf(again.timetable.all()));
+        for (AlternativeTimetable alt : alts) {
+            Timetable t = new Timetable();
+            alt.assignments.forEach(t::add);
+            List<String> v = independentHardConstraintCheck(new Run(sample.store, sample.summary, t, sample.scheduler, sample.report));
+            if (!v.isEmpty()) altProblems.add(v.toString());
+            if (alt.assignments.size() != 11) altProblems.add("only " + alt.assignments.size() + " sessions");
+            if (!times.add(timesOf(alt.assignments))) altProblems.add("duplicate");
+            if (alt.differences.isEmpty()) altProblems.add("no difference listed");
+        }
+        boolean ranked = true;
+        for (int i = 1; i < alts.size(); i++) ranked &= alts.get(i - 1).softScore() <= alts.get(i).softScore();
+        List<String> altsAgain = sampleAgain.scheduler.alternatives().stream().map(a -> a.differences.toString()).toList();
+        check("C38", "Alternative timetables are offered when they exist: valid, distinct, ranked, deterministic", "FR-23, FR-30, HC-01..HC-09",
+                alts.size() == Scheduler.MAX_ALTERNATIVES && altProblems.isEmpty() && ranked
+                        && alts.stream().map(a -> a.differences.toString()).toList().equals(altsAgain)
+                        && sample.scheduler.alternativesSummary().startsWith("5 alternative timetables also satisfy every hard constraint"),
+                alts.size() + " alternatives, soft scores " + alts.stream().map(AlternativeTimetable::softScore).toList()
+                        + (altProblems.isEmpty() ? "" : " problems " + altProblems) + "; first: " + (alts.isEmpty() ? "-" : alts.get(0).differences));
+
+        Run forced = run(scenario("forced-unique"));
+        check("C39", "No alternative is shown when the timetable is forced", "FR-23 / forced-unique",
+                forced.timetable.all().size() == 1 && forced.scheduler.alternatives().isEmpty()
+                        && forced.scheduler.alternativesSummary().startsWith("No alternative: the search checked every arrangement"),
+                forced.scheduler.alternativesSummary());
+
+        String before = describe(sampleAgain.timetable);
+        AlternativeTimetable chosen = sampleAgain.scheduler.alternatives().get(0);
+        String chosenText = chosen.assignments.stream().map(a -> a.session.id() + "@" + a.slot + "@" + a.room.id).sorted().toList().toString();
+        sampleAgain.scheduler.applyAlternative(chosen);
+        boolean previousKept = sampleAgain.scheduler.alternatives().stream()
+                .anyMatch(a -> a.assignments.stream().map(x -> x.session.id() + "@" + x.slot + "@" + x.room.id).sorted().toList().toString().equals(before));
+        check("C40", "An alternative can be applied, and the previous timetable stays available to switch back", "FR-44, NFR-06",
+                describe(sampleAgain.timetable).equals(chosenText) && previousKept && independentHardConstraintCheck(sampleAgain).isEmpty()
+                        && sampleAgain.report.problems.isEmpty(),
+                "applied " + chosen.differences + "; previous timetable in list: " + previousKept);
+
+        Assignment l202 = sampleAgain.timetable.find("SENG202-L");
+        List<Scheduler.Move> moves = sampleAgain.scheduler.validMoves(l202);
+        ConstraintChecker moveChecker = new ConstraintChecker(sampleAgain.store, sampleAgain.timetable);
+        boolean allValid = moves.stream().allMatch(m -> moveChecker.checkHard(l202.session, m.slot(), m.room(), l202).isEmpty());
+        boolean sortedBySoft = true;
+        for (int i = 1; i < moves.size(); i++) sortedBySoft &= moves.get(i - 1).softWarnings().size() <= moves.get(i).softWarnings().size();
+        check("C41", "Valid moves for one session are listed, all within the hard constraints", "FR-23, FR-44",
+                !moves.isEmpty() && allValid && sortedBySoft && moves.stream().noneMatch(m -> m.slot().equalsSlot(l202.slot) && m.room() == l202.room),
+                moves.size() + " valid moves for SENG202-L, first: " + (moves.isEmpty() ? "-" : moves.get(0)));
+
         System.out.println("=== CoreTest result: " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -261,6 +344,10 @@ public final class CoreTest {
             }
         }
         return problems;
+    }
+
+    private static String timesOf(List<Assignment> assignments) {
+        return assignments.stream().map(a -> a.session.id() + "@" + a.slot).sorted().toList().toString();
     }
 
     private static boolean overlap(TimeSlot a, TimeSlot b) {

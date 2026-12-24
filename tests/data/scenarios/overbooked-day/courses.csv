@@ -1,0 +1,4 @@
+code,title,year,instructorId,theoryHours,labHours,students,roomType
+MAT101,Calculus,1,I01,3,0,50,LABORATORY
+PHY101,Physics,1,I02,3,0,45,LABORATORY
+CHE101,Chemistry,1,I03,3,0,40,LABORATORY
