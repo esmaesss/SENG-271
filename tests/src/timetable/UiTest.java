@@ -185,7 +185,7 @@ public final class UiTest {
         check("T15", "Classroom request email is drafted for a NO_ROOM session and saved", "FR-40, FR-50, FR-51, FR-52, FR-53, FR-54 / Scenario 11",
                 options.length == 2 && options[0].toString().startsWith("SENG101-T") && options[1].toString().startsWith("SENG101-L") && draft.contains("Number of Students: 90")
                         && draft.contains("Required Room Type: Classroom") && draft.contains("Preferred Time:")
-                        && Files.exists(out.resolve("classroom_request_SENG101.txt")),
+                        && Files.exists(out.resolve("classroom_request_SENG101-T.txt")),
                 "options " + Arrays.toString(options) + " | " + savedMail);
         System.out.println("      ----- generated email draft -----\n" + draft.indent(6) + "      ---------------------------------");
 

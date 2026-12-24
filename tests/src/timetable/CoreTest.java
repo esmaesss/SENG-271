@@ -170,6 +170,40 @@ public final class CoreTest {
                         && !missing.store.isReady() && missing.timetable.all().isEmpty(),
                 missing.summary.errors().toString());
 
+        // ---------------------------------------------------------------- bug fixes (version 7)
+        SchedulingProblem p101L = noRoom.stream().filter(p -> p.session.id().equals("SENG101-L")).findFirst().orElseThrow();
+        EmailDraftGenerator mailer = new EmailDraftGenerator();
+        Path mailOut = root.resolve("build/test-output/core-mail");
+        Path tMail = mailer.saveDraft(p101, mailer.generateDraft(p101, cap.scheduler.suggestSlot(p101.session)), mailOut);
+        Path lMail = mailer.saveDraft(p101L, mailer.generateDraft(p101L, cap.scheduler.suggestSlot(p101L.session)), mailOut);
+        check("C30", "Theory and lab classroom requests of one course are saved to separate files", "FR-54 / BUG-01",
+                !tMail.equals(lMail) && Files.exists(tMail) && Files.exists(lMail)
+                        && Files.readString(tMail).contains("(Theory)") && Files.readString(lMail).contains("(Laboratory)"),
+                tMail.getFileName() + " and " + lMail.getFileName());
+
+        TimeSlot sugT = cap.scheduler.suggestSlot(p101.session), sugL = cap.scheduler.suggestSlot(p101L.session);
+        boolean labAfterTheory = sugT != null && sugL != null && (sugT.day().getValue() < sugL.day().getValue()
+                || (sugT.day() == sugL.day() && sugT.endHour() <= sugL.startHour()));
+        check("C31", "Suggested times for the theory and lab of one course do not overlap", "FR-52, HC-01, HC-03 / BUG-02",
+                sugT != null && sugL != null && !overlap(sugT, sugL) && labAfterTheory,
+                "SENG101-T " + sugT + ", SENG101-L " + sugL);
+
+        Run headerless = run(scenario("headerless-csv"));
+        check("C32", "CSV files without a header line keep their first record", "FR-01, FR-03 / BUG-03",
+                headerless.summary.courses() == 6 && headerless.summary.rooms() == 6 && headerless.summary.warnings().isEmpty()
+                        && headerless.store.courses.containsKey("SENG101") && headerless.store.rooms.containsKey("A101"),
+                "courses=" + headerless.summary.courses() + " rooms=" + headerless.summary.rooms() + " warnings=" + headerless.summary.warnings());
+
+        Run noInstructors = run(scenario("missing-instructors-file"));
+        List<String> niw = noInstructors.summary.warnings();
+        check("C33", "A missing instructors.txt is reported once as the root cause, not once per course", "FR-06, NFR-01 / BUG-04",
+                noInstructors.summary.errors().stream().anyMatch(e -> e.contains("instructors.txt") && e.contains("not found"))
+                        && niw.size() == 2 && niw.stream().noneMatch(x -> x.contains("instructor I0"))
+                        && niw.get(0).startsWith("courses.csv: 6 course record(s) skipped because no instructors were loaded")
+                        && niw.get(1).startsWith("constraints.txt: 5 request(s) ignored because no courses were loaded")
+                        && !noInstructors.store.isReady(),
+                noInstructors.summary.errors() + " " + niw);
+
         System.out.println("=== CoreTest result: " + passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

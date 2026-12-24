@@ -80,13 +80,79 @@ final class Scheduler {
         clean.addAll(soft); return clean;
     }
     private void fail(Session s,ProblemType type,String reason) { report.addProblem(new SchedulingProblem(s,type,reason)); report.log.add("[FAIL] "+s.id()+" · "+type+" · "+reason); }
-    /** Suggests a time for a classroom request: instructor available and free (HC-07, HC-01), year group free (HC-03), fixed time respected (HC-08). */
+    /**
+     * Suggests a time for a classroom request: instructor available and free (HC-07, HC-01), year group free (HC-03) and
+     * fixed time respected (HC-08). The suggestion is chosen together with the suggestions for every other session that
+     * is still waiting for a room, so that, for example, the theory and the lab of the same course never get the same time.
+     */
     TimeSlot suggestSlot(Session s) {
-        for(DayOfWeek d:List.of(DayOfWeek.MONDAY,DayOfWeek.TUESDAY,DayOfWeek.WEDNESDAY,DayOfWeek.THURSDAY,DayOfWeek.FRIDAY)) for(int h=9;h+s.duration<=17;h++) {
-            TimeSlot t=new TimeSlot(d,h,s.duration);
-            if(checker.checkInstructorAvailability(s,t)==null && checker.checkInstructorConflict(s,t,null)==null
-                    && checker.checkYearGroupConflict(s,t,null)==null && checker.checkFixedTime(s,t)==null) return t;
-        } return null;
+        List<Session> waiting = new ArrayList<>();
+        for (SchedulingProblem p : report.byType(ProblemType.NO_ROOM)) waiting.add(p.session);
+        if (!waiting.contains(s)) waiting.add(s);
+        return suggestSlots(waiting).get(s.id());
     }
+
+    /** Joint suggestions for several sessions (session id to time); a session with no possible time is left out. */
+    Map<String, TimeSlot> suggestSlots(List<Session> sessions) {
+        List<Session> order = new ArrayList<>(sessions);
+        order.sort(Comparator.comparing((Session x) -> x.course.code).thenComparingInt(x -> x.type == SessionType.THEORY ? 0 : 1));
+        LinkedHashMap<Session, TimeSlot> chosen = new LinkedHashMap<>();
+        int[] budget = {20_000};
+        if (!searchSuggestions(order, 0, chosen, budget)) {
+            // No combination fits all of them: give each session the first time that still fits the earlier suggestions.
+            chosen.clear();
+            for (Session s : order) {
+                List<TimeSlot> c = suggestionCandidates(s, chosen);
+                if (!c.isEmpty()) chosen.put(s, c.get(0));
+            }
+        }
+        Map<String, TimeSlot> result = new LinkedHashMap<>();
+        chosen.forEach((session, slot) -> result.put(session.id(), slot));
+        return result;
+    }
+
+    private boolean searchSuggestions(List<Session> order, int i, LinkedHashMap<Session, TimeSlot> chosen, int[] budget) {
+        if (i == order.size()) return true;
+        Session s = order.get(i);
+        for (TimeSlot t : suggestionCandidates(s, chosen)) {
+            if (--budget[0] < 0) return false;
+            chosen.put(s, t);
+            if (searchSuggestions(order, i + 1, chosen, budget)) return true;
+            chosen.remove(s);
+        }
+        return false;
+    }
+
+    /** Valid suggestion times for one session, given the suggestions already chosen; times that keep the lab after its theory come first. */
+    private List<TimeSlot> suggestionCandidates(Session s, Map<Session, TimeSlot> chosen) {
+        List<TimeSlot> good = new ArrayList<>(), later = new ArrayList<>();
+        for (DayOfWeek d : WEEK) for (int h = 9; h + s.duration <= 17; h++) {
+            TimeSlot t = new TimeSlot(d, h, s.duration);
+            if (checker.checkInstructorAvailability(s, t) != null || checker.checkInstructorConflict(s, t, null) != null
+                    || checker.checkYearGroupConflict(s, t, null) != null || checker.checkFixedTime(s, t) != null) continue;
+            boolean clash = false, keepsOrder = true;
+            for (Map.Entry<Session, TimeSlot> e : chosen.entrySet()) {
+                Session other = e.getKey();
+                if (e.getValue().overlaps(t) && (other.course.year == s.course.year || other.course.instructorId.equals(s.course.instructorId))) clash = true;
+                if (other.course == s.course && !labMayPrecede(s) && !inTheoryLabOrder(s, t, other, e.getValue())) keepsOrder = false;
+            }
+            Assignment sibling = timetable.find(s.course.code + (s.type == SessionType.THEORY ? "-L" : "-T"));
+            if (sibling != null && !labMayPrecede(s) && !inTheoryLabOrder(s, t, sibling.session, sibling.slot)) keepsOrder = false;
+            if (clash) continue;
+            (keepsOrder ? good : later).add(t);
+        }
+        good.addAll(later);
+        return good;
+    }
+
+    private boolean labMayPrecede(Session s) { return !store.requestsFor(s.course.code, RequestType.LAB_BEFORE_THEORY).isEmpty(); }
+
+    /** True when the theory block of the course starts before its lab block. */
+    private static boolean inTheoryLabOrder(Session s, TimeSlot t, Session other, TimeSlot otherSlot) {
+        TimeSlot theory = s.type == SessionType.THEORY ? t : otherSlot, lab = s.type == SessionType.THEORY ? otherSlot : t;
+        return theory.day().getValue() < lab.day().getValue() || (theory.day() == lab.day() && theory.endHour() <= lab.startHour());
+    }
+
+    private static final List<DayOfWeek> WEEK = List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY);
     SchedulingReport report() { return report; }
 }

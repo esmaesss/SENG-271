@@ -12,8 +12,17 @@ final class DataLoader {
         readInstructors(dataDir.resolve("instructors.txt"),store,errors);
         readCourses(dataDir.resolve("courses.csv"),store,errors);
         readRooms(dataDir.resolve("rooms.csv"),store,errors);
-        for(Instructor instructor:store.instructors.values()) for(String code:instructor.assignedCourses) if(!store.courses.containsKey(code)) store.warnings.add("instructors.txt: course "+code+" listed for "+instructor.id+" was not found in courses.csv -> courses.csv takes precedence");
-        for(Course c:store.courses.values()) { Instructor in=store.instructors.get(c.instructorId); if(in!=null&&!in.assignedCourses.isEmpty()&&!in.assignedCourses.contains(c.code)) store.warnings.add("courses.csv: "+c.code+" is taught by "+c.instructorId+" but instructors.txt does not list it for "+c.instructorId+" -> courses.csv takes precedence"); }
+        // Cross-check the two files only when both produced records; otherwise the missing file is the one root cause.
+        if(!store.courses.isEmpty()) {
+            for(Instructor instructor:store.instructors.values()) for(String code:instructor.assignedCourses)
+                if(!store.courses.containsKey(code)) store.warnings.add("instructors.txt: course "+code+" listed for "+instructor.id
+                        +" was not found in courses.csv -> courses.csv takes precedence");
+            for(Course c:store.courses.values()) {
+                Instructor in=store.instructors.get(c.instructorId);
+                if(in!=null&&!in.assignedCourses.isEmpty()&&!in.assignedCourses.contains(c.code)) store.warnings.add("courses.csv: "+c.code
+                        +" is taught by "+c.instructorId+" but instructors.txt does not list it for "+c.instructorId+" -> courses.csv takes precedence");
+            }
+        }
         readConstraints(dataDir.resolve("constraints.txt"),store,errors);
         return new LoadSummary(store.courses.size(),store.instructors.size(),store.rooms.size(),store.requests.size(),List.copyOf(store.warnings),List.copyOf(errors));
     }
@@ -36,36 +45,92 @@ final class DataLoader {
         }
     }
     private void readCourses(Path p, DataStore s, List<String> errors) {
-        List<String> lines=lines(p,s,errors);
-        for(int i=0;i<lines.size();i++) { String line=lines.get(i).trim(); if(line.isEmpty()||i==0) continue;
-            try { String[] f=line.split(",",-1); if(f.length!=8) throw new IllegalArgumentException("expected 8 fields, found "+f.length);
-                String code=f[0].trim(), title=f[1].trim(), instructor=f[3].trim();
-                int year=number(f[2],"year"), theory=number(f[4],"theory hours"), lab=number(f[5],"lab hours"), students=number(f[6],"students");
-                if(code.isEmpty()||title.isEmpty()) throw new IllegalArgumentException("course code/title cannot be empty");
-                if(year<1||year>4) throw new IllegalArgumentException("year must be 1-4");
-                if(theory<0||theory>8||lab<0||lab>8||theory+lab<1) throw new IllegalArgumentException("hours must be 0-8 and total at least 1");
-                if(students<=0) throw new IllegalArgumentException("students must be > 0");
-                if(!s.instructors.containsKey(instructor)) throw new IllegalArgumentException("instructor "+instructor+" not found");
-                RoomType type=roomType(f[7]);
-                if(s.courses.containsKey(code)) throw new IllegalArgumentException("duplicate course code "+code);
-                s.courses.put(code,new Course(code,title,year,instructor,theory,lab,students,type));
-            } catch(Exception ex) { s.warnings.add("courses.csv, line "+(i+1)+": "+ex.getMessage()+" -> record skipped"); }
+        List<String> lines = lines(p, s, errors);
+        boolean noInstructors = s.instructors.isEmpty();
+        int skippedForNoInstructors = 0;
+        // Unknown instructor ids are grouped so that one missing instructor gives one message, not one per course.
+        Map<String, List<Integer>> unknownInstructor = new LinkedHashMap<>();
+        boolean firstRecord = true;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] f = line.split(",", -1);
+            boolean header = firstRecord && f.length == 8 && looksLikeHeader(f[7], f[2], f[4], f[5], f[6]);
+            firstRecord = false;
+            if (header) continue;
+            try {
+                if (f.length != 8) throw new IllegalArgumentException("expected 8 fields, found " + f.length);
+                String code = f[0].trim(), title = f[1].trim(), instructor = f[3].trim();
+                int year = number(f[2], "year"), theory = number(f[4], "theory hours");
+                int lab = number(f[5], "lab hours"), students = number(f[6], "students");
+                if (code.isEmpty() || title.isEmpty()) throw new IllegalArgumentException("course code/title cannot be empty");
+                if (year < 1 || year > 4) throw new IllegalArgumentException("year must be 1-4");
+                if (theory < 0 || theory > 8 || lab < 0 || lab > 8 || theory + lab < 1)
+                    throw new IllegalArgumentException("hours must be 0-8 and total at least 1");
+                if (students <= 0) throw new IllegalArgumentException("students must be > 0");
+                RoomType type = roomType(f[7]);
+                if (s.courses.containsKey(code)) throw new IllegalArgumentException("duplicate course code " + code);
+                if (noInstructors) { skippedForNoInstructors++; continue; }
+                if (!s.instructors.containsKey(instructor)) { unknownInstructor.computeIfAbsent(instructor, k -> new ArrayList<>()).add(i + 1); continue; }
+                s.courses.put(code, new Course(code, title, year, instructor, theory, lab, students, type));
+            } catch (Exception ex) {
+                s.warnings.add("courses.csv, line " + (i + 1) + ": " + ex.getMessage() + " -> record skipped");
+            }
         }
+        for (Map.Entry<String, List<Integer>> e : unknownInstructor.entrySet()) {
+            List<Integer> at = e.getValue();
+            if (at.size() == 1) s.warnings.add("courses.csv, line " + at.get(0) + ": instructor " + e.getKey() + " not found -> record skipped");
+            else s.warnings.add("courses.csv, lines " + joinNumbers(at) + ": instructor " + e.getKey()
+                    + " not found in instructors.txt -> " + at.size() + " records skipped");
+        }
+        if (skippedForNoInstructors > 0)
+            s.warnings.add("courses.csv: " + skippedForNoInstructors + " course record(s) skipped because no instructors were loaded"
+                    + " (root cause: instructors.txt is missing or has no valid records)");
+    }
+    /**
+     * A first line is a header only if its room-type column is not a room type and none of its number columns
+     * holds a number. A headerless file therefore keeps its first record, and a broken first record is still
+     * reported as an invalid line instead of being skipped silently.
+     */
+    private static boolean looksLikeHeader(String roomTypeField, String... numberFields) {
+        try { roomType(roomTypeField); return false; } catch (IllegalArgumentException notARoomType) { /* continue */ }
+        for (String n : numberFields) if (n.trim().matches("-?\\d+")) return false;
+        return true;
+    }
+    private static String joinNumbers(List<Integer> numbers) {
+        return String.join(", ", numbers.stream().map(String::valueOf).toList());
     }
     private void readRooms(Path p, DataStore s, List<String> errors) {
-        List<String> lines=lines(p,s,errors);
-        for(int i=0;i<lines.size();i++) { String line=lines.get(i).trim(); if(line.isEmpty()||i==0) continue;
-            try { String[] f=line.split(",",-1); if(f.length!=4) throw new IllegalArgumentException("expected 4 fields, found "+f.length);
-                String id=f[0].trim(); RoomType type=roomType(f[1]); int cap=number(f[2],"capacity");
-                if(id.isEmpty()||cap<=0) throw new IllegalArgumentException("room id/capacity invalid");
-                if(s.rooms.containsKey(id)) throw new IllegalArgumentException("duplicate room id "+id);
-                Room room=new Room(id,type,cap); parseRanges(f[3].trim(),room.unavailable); s.rooms.put(id,room);
-            } catch(Exception ex) { s.warnings.add("rooms.csv, line "+(i+1)+": "+ex.getMessage()+" -> record skipped"); }
+        List<String> lines = lines(p, s, errors);
+        boolean firstRecord = true;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i).trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] f = line.split(",", -1);
+            boolean header = firstRecord && f.length == 4 && looksLikeHeader(f[1], f[2]);
+            firstRecord = false;
+            if (header) continue;
+            try {
+                if (f.length != 4) throw new IllegalArgumentException("expected 4 fields, found " + f.length);
+                String id = f[0].trim();
+                RoomType type = roomType(f[1]);
+                int cap = number(f[2], "capacity");
+                if (id.isEmpty() || cap <= 0) throw new IllegalArgumentException("room id/capacity invalid");
+                if (s.rooms.containsKey(id)) throw new IllegalArgumentException("duplicate room id " + id);
+                Room room = new Room(id, type, cap);
+                parseRanges(f[3].trim(), room.unavailable);
+                s.rooms.put(id, room);
+            } catch (Exception ex) {
+                s.warnings.add("rooms.csv, line " + (i + 1) + ": " + ex.getMessage() + " -> record skipped");
+            }
         }
     }
     private void readConstraints(Path p, DataStore s, List<String> errors) {
         List<String> lines=lines(p,s,errors);
+        int skippedForNoCourses=0;
         for(int i=0;i<lines.size();i++) { String line=lines.get(i).trim(); if(line.isEmpty()||line.startsWith("#")) continue;
+            // Without courses every request would fail with its own "course not found"; report the root cause once instead.
+            if(s.courses.isEmpty()) { skippedForNoCourses++; continue; }
             try { String[] f=line.split("\\|",-1); if(f.length!=4) throw new IllegalArgumentException("expected 4 fields, found "+f.length);
                 RequestType type=enumValue(RequestType.class,f[0],"request type"); String target=f[1].trim();
                 Priority priority=enumValue(Priority.class,f[2],"priority"); String value=f[3].trim();
@@ -90,6 +155,8 @@ final class DataLoader {
                 s.requests.add(new SpecialRequest(type,target,priority,value));
             } catch(Exception ex) { s.warnings.add("constraints.txt, line "+(i+1)+": "+ex.getMessage()+" -> request ignored"); }
         }
+        if(skippedForNoCourses>0) s.warnings.add("constraints.txt: "+skippedForNoCourses+" request(s) ignored because no courses were loaded"
+                +(s.instructors.isEmpty()?" (root cause: instructors.txt is missing or has no valid records)":" (root cause: courses.csv is missing or has no valid records)"));
     }
     private static int number(String raw,String field) {
         String v=raw.trim();
