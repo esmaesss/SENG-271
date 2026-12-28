@@ -286,6 +286,8 @@ Seng-271/
 ├── docs/
 │   ├── requirements/          SRS versions
 │   ├── design/                SDD versions and diagram sources
+│   ├── report/                final project report (.docx, .pdf)
+│   ├── demo/                  demo video
 │   ├── testing/               test plans
 │   ├── version-notes/         release notes per code version
 │   └── images/                screenshots used in this README
@@ -321,6 +323,7 @@ Seng-271/
 
 | Document | Location |
 | :--- | :--- |
+| **Final project report** (SRS v3, SDD Final, diagrams, algorithm and limitations, tests, sample outputs) | [`docs/report/SENG271-Final-Project-Report.pdf`](docs/report/SENG271-Final-Project-Report.pdf) · [`.docx`](docs/report/SENG271-Final-Project-Report.docx) |
 | Software Requirements Specification | [`docs/requirements/`](docs/requirements/) |
 | Software Design Description | [`docs/design/`](docs/design/) |
 | Test plans | [`docs/testing/`](docs/testing/) |
