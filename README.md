@@ -41,6 +41,11 @@
 
 ## Demo video
 
+
+https://github.com/user-attachments/assets/5d2a0715-30ab-446b-ba1d-c472528d185f
+
+
+
 [![Demo video: the working application in under 4 minutes](docs/demo/demo-video-poster.png)](docs/demo/demo-video.mp4)
 
 **[Watch the demo video (3 min 49 s, MP4)](docs/demo/demo-video.mp4)** · recorded from the real application,
